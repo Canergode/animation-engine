@@ -114,8 +114,11 @@ def toon_head(c, J, d, s, spec, ex, t):
     c.rectangle(-14 * s, 40 * s, 28 * s, 36 * s); ink_fill(c, shade(skin, 0.85), ink_w)
     view = ex.get('view', 'side')
     fo = d * 9 * s if view == 'side' else 0.0   # 3/4 view: features shifted toward facing side
-    for es in ((-d,) if view == 'side' else (-1, 1)):
-        ell(c, es * rx * (0.86 if view == 'side' else 0.98), 4 * s, 11 * s, 15 * s); ink_fill(c, skin, ink_w)
+    if view != 'side':
+        for es in (-1, 1):
+            ell(c, es * rx * 1.0, 8 * s, 12 * s, 17 * s); ink_fill(c, skin, ink_w)
+            c.move_to(es * rx * 1.04, 0); c.curve_to(es * rx * 1.12, 6 * s, es * rx * 1.1, 14 * s, es * rx * 1.0, 18 * s)
+            c.set_source_rgba(*INK[:3], 0.6); c.set_line_width(ink_w * 0.5); c.stroke()
     # head shape
     def head_path():
         if spec.get('jaw') == 'square':
@@ -140,6 +143,19 @@ def toon_head(c, J, d, s, spec, ex, t):
         c.curve_to(rx * 0.4, -ry * (0.02 - 0.22 * hs), -rx * 0.4, -ry * (0.02 - 0.22 * hs), -rx * 1.2, -ry * (0.12 - 0.22 * hs)); c.close_path()
         fill(c, (0.08, 0.05, 0.16, 0.42 * hs))
     c.restore()
+    if view == 'side' and not spec.get('no_ears'):
+        # ear on the back half of the head (3/4 profile), drawn over the skull, under hair and hat
+        # simple flat ear sitting on the back edge of the skull: clean outline + one C-curl, no shading
+        ex_, ey_ = -d * rx * 0.9, 9 * s
+        c.save(); c.translate(ex_, ey_)
+        c.move_to(d * 6 * s, -17 * s)
+        c.curve_to(-d * 12 * s, -22 * s, -d * 17 * s, 2 * s, -d * 9 * s, 13 * s)
+        c.curve_to(-d * 4 * s, 20 * s, d * 4 * s, 19 * s, d * 7 * s, 13 * s)
+        c.close_path(); ink_fill(c, skin, ink_w * 0.8)
+        c.move_to(d * 1 * s, -9 * s); c.curve_to(-d * 8 * s, -11 * s, -d * 10 * s, 4 * s, -d * 3 * s, 8 * s)
+        c.curve_to(-d * 0 * s, 9 * s, d * 1 * s, 6 * s, -d * 1 * s, 3 * s)
+        c.set_source_rgba(*INK); c.set_line_width(ink_w * 0.55); c.set_line_cap(cairo.LINE_CAP_ROUND); c.stroke()
+        c.restore()
     if view != 'back':
         if spec.get('stubble'):
             c.save(); head_path(); c.clip()
@@ -401,6 +417,10 @@ def toon_figure(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax',
         by_ = lerp(neck[1], hip[1], 0.86)
         c.move_to(P[5][0] - 4, by_); c.line_to(P[2][0] + 4, by_); c.set_source_rgba(*INK); c.set_line_width(14 * s); c.stroke()
         c.move_to(P[5][0] - 4, by_); c.line_to(P[2][0] + 4, by_); c.set_source_rgba(*shade(coat, 0.75)); c.set_line_width(7 * s); c.stroke()
+        # hip pocket flap (Jake keeps his magnifier here)
+        px_, py_ = hip[0] - d * 52 * s, hip[1] + 52 * s
+        poly(c, [(px_ - d * 15 * s, py_ - 8 * s), (px_ + d * 17 * s, py_ - 10 * s), (px_ + d * 18 * s, py_ + 2 * s), (px_ - d * 14 * s, py_ + 5 * s)])
+        ink_fill(c, shade(coat, 0.9), OW * s * 0.6)
     c.move_to(hip[0] + d * 6 * s, hip[1] + 6 * s); c.line_to(bx + d * 10 * s, by); c.set_source_rgba(*INK); c.set_line_width(OW * s * 0.7); c.stroke()
     c.restore()
     # collar / lapels
@@ -413,10 +433,13 @@ def toon_figure(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax',
     if spec.get('scarf'):
         sc = hexc(spec['scarf'])
         ell(c, neck[0] + d * 3 * s, neck[1] + 6 * s, 28 * s, 13 * s); ink_fill(c, sc, OW * s * 0.8)
-        noodle(c, [(neck[0] + d * 12 * s, neck[1] + 10 * s), (neck[0] + d * 18 * s, neck[1] + 80 * s)], 16 * s, sc, s)
+        sw_ = ex.get('sway', 0.0)
+        noodle(c, [(neck[0] + d * 12 * s, neck[1] + 10 * s), (neck[0] + d * (18 - 26 * sw_) * s, neck[1] + 44 * s), (neck[0] + d * (18 - 44 * sw_) * s, neck[1] + (80 - 8 * abs(sw_)) * s)], 16 * s, sc, s)
     toon_head(c, J, d, s, spec, ex, t)
     noodle(c, [sh_n, J['elb_n'], J['hand_n']], lw, coat, s)
-    toon_hand(c, J['hand_n'], J['elb_n'], d, s, hands[0], skin)
+    PROP_HOOK['skin'] = skin; PROP_HOOK['coat'] = coat
+    if ex.get('prop') not in PROP_HOOK.get('grip', ()):
+        toon_hand(c, J['hand_n'], J['elb_n'], d, s, hands[0], skin)
     if ex.get('prop') and PROP_HOOK.get('fn'): PROP_HOOK['fn'](c, ex['prop'], J['hand_n'], J['elb_n'], d, s, t)
     return J
 
@@ -450,7 +473,7 @@ def cached_bg(key, draw, w=W, h=H):
 def walk3(ph, stride=1.0):
     """natural walk: straight stance leg, bent swing leg, heel strike / toe off,
     arms swing with forearm lag, head counter-bob, torso rocks slightly."""
-    out = dict(torso=0.085 + 0.02 * math.cos(2 * ph + 0.6), neck=-0.05 - 0.03 * math.cos(2 * ph - 0.4))
+    out = dict(torso=0.045 + 0.018 * math.cos(2 * ph + 0.6), neck=-0.02 - 0.03 * math.cos(2 * ph - 0.4))
     for side, p in (('n', ph), ('f', ph + math.pi)):
         sp = math.sin(p); cp = math.cos(p)
         out['th_' + side] = (0.40 * sp + 0.05 * math.sin(2 * p - 0.5)) * stride
