@@ -227,6 +227,7 @@ _HANDS = {
     'point': ([(-0.04, 26, 0.0), (0.06, 11, 1.9), (0.10, 10, 2.0), (0.14, 9, 2.0)], (-0.55, 13, 0.9)),
 }
 def toon_hand6(c, wrist, elbow, d, s, kind, col):
+    if engine3.PROP_HOOK.get('gloves'): col = engine3.PROP_HOOK['gloves']
     ang = math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0])
     c.save(); c.translate(*wrist); c.rotate(ang); c.scale(s, s * d)
     w = OW * 0.85; c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND)

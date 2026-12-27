@@ -26,7 +26,7 @@ def paper(c, x, y, w, h, rot, col='e8dfc8', lines=4, photo=False):
     c.restore()
     return (x - math.sin(rot) * (-h / 2 + 5), y + math.cos(rot) * (-h / 2 + 5))
 
-def jake_office(c):
+def jake_office(c, items=True):
     # wallpaper
     c.rectangle(0, 0, W, 800); fill(c, hexc('2e3a33'))
     for x in range(0, W, 46):
@@ -97,16 +97,18 @@ def jake_office(c):
     for k in range(2):
         rrect(c, 870 + k * 200, 740, 170, 40, 3); stroke(c, hexc('2a1a10'), 3); ell(c, 955 + k * 200, 760, 6, 4); fill(c, hexc('c9b26a'))
     # desk items: papers, candlestick telephone, banker's lamp, tea cup
-    for k in range(3): paper(c, 1080 + k * 18, 690 - k * 3, 90, 14, 0.04 * k - 0.03, lines=0)
-    c.rectangle(1200, 640, 12, 60); fill(c, hexc('16161a')); ell(c, 1206, 700, 24, 7); fill(c, hexc('16161a'))
-    ell(c, 1206, 632, 14, 9); fill(c, hexc('16161a')); c.move_to(1212, 650); c.curve_to(1240, 640, 1240, 610, 1226, 600); stroke(c, hexc('16161a'), 7)
-    rrect(c, 1218, 590, 14, 26, 5); fill(c, hexc('16161a'))
+    if items:
+        for k in range(3): paper(c, 1080 + k * 18, 690 - k * 3, 90, 14, 0.04 * k - 0.03, lines=0)
+        c.rectangle(1200, 640, 12, 60); fill(c, hexc('16161a')); ell(c, 1206, 700, 24, 7); fill(c, hexc('16161a'))
+        ell(c, 1206, 632, 14, 9); fill(c, hexc('16161a')); c.move_to(1212, 650); c.curve_to(1240, 640, 1240, 610, 1226, 600); stroke(c, hexc('16161a'), 7)
+        rrect(c, 1218, 590, 14, 26, 5); fill(c, hexc('16161a'))
     # lamp
     c.rectangle(918, 640, 8, 60); fill(c, hexc('8a7a40')); ell(c, 922, 700, 30, 8); fill(c, hexc('8a7a40'))
     c.move_to(870, 640); c.curve_to(880, 600, 965, 600, 975, 640); c.close_path(); fill(c, hexc('1f5a3a'))
     c.move_to(872, 640); c.line_to(973, 640); stroke(c, hexc('c9b26a'), 4)
-    ell(c, 1000, 696, 22, 7); fill(c, hexc('e8e0d0')); c.rectangle(985, 676, 30, 20); fill(c, hexc('e8e0d0'))
-    c.move_to(1015, 682); c.curve_to(1028, 682, 1028, 694, 1014, 693); stroke(c, hexc('e8e0d0'), 4)
+    if items:
+        ell(c, 1000, 696, 22, 7); fill(c, hexc('e8e0d0')); c.rectangle(985, 676, 30, 20); fill(c, hexc('e8e0d0'))
+        c.move_to(1015, 682); c.curve_to(1028, 682, 1028, 694, 1014, 693); stroke(c, hexc('e8e0d0'), 4)
 OFFICE_LIGHTS = lambda: [(922, 660, 760, (1.0, 0.82, 0.55), 1.15), (1450, 380, 620, (0.45, 0.55, 0.8), 0.55)]
 
 def police_station(c):

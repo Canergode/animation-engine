@@ -1,6 +1,5 @@
 pycairo
 numpy
-scipy
-soundfile
+opencv-python-headless
 Pillow
-kokoro-onnx
+soundfile

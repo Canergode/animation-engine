@@ -103,6 +103,12 @@ EXPR = {
     'thinking': dict(look=(0.5, -0.7), lid=0.2, brow_l=0.5, furrow=0.3, mouth='side'),
     'sad': dict(lid=0.4, sad=0.9, mouth='frown', look=(0.2, 0.6)),
 }
+EYE_HOOK = {}
+FOLD_HOOK = {}
+ARM_HOOK = {}      # 'limb'(c, sh, elb, hand, w, col, s, d, near) draws a sleeve; ex wr_n / wr_f turn the hand at the wrist
+def _bent(elb, hand, a, d):
+    x, y = elb[0] - hand[0], elb[1] - hand[1]; a *= -d; return (hand[0] + x * math.cos(a) - y * math.sin(a), hand[1] + x * math.sin(a) + y * math.cos(a))
+
 def toon_head(c, J, d, s, spec, ex, t):
     ex = {**EXPR.get(ex.get('expr', 'neutral'), {}), **{k: v for k, v in ex.items() if k != 'expr'}}
     hx, hy = J['head']
@@ -164,8 +170,13 @@ def toon_head(c, J, d, s, spec, ex, t):
         lk, lky = ex.get('look', (d * 0.4, 0.0)) if isinstance(ex.get('look'), tuple) else (ex.get('look', d * 0.4), 0.0)
         ew, eh = 12.5 * s, 8.0 * s * (1 + 0.3 * ex.get('wide', 0))
         blink_ph = ex.get('blink_ph', 0.0)
-        cyc = (t + blink_ph) % 4.1
-        lid_k = 1 - abs(math.cos(math.pi * cyc / 0.16)) if cyc < 0.16 else 0.0
+        if EYE_HOOK.get('blink'):
+            lid_k = EYE_HOOK['blink'](t, blink_ph, ex.get('blink_at', ()))
+            sx_, sy_ = EYE_HOOK['saccade'](t, blink_ph) if ex.get('saccade', True) else (0.0, 0.0)
+            lk, lky = lk + sx_, lky + sy_
+        else:
+            cyc = (t + blink_ph) % 4.1
+            lid_k = 1 - abs(math.cos(math.pi * cyc / 0.16)) if cyc < 0.16 else 0.0
         lid = max(ex.get('lid', 0.12), lid_k)
         iris = hexc(spec.get('iris', '4a5a6a'))
         eyes = [(-22 * s + fo, 4 * s, 1.0 if view == 'front' else (0.86 if d > 0 else 1.0)), (22 * s + fo, 4 * s, 1.0 if view == 'front' else (1.0 if d > 0 else 0.86))]
@@ -228,7 +239,7 @@ def toon_head(c, J, d, s, spec, ex, t):
         c.move_to(nx - d * 1 * s, 6 * s); c.curve_to(nx + d * 11 * s, 18 * s, nx + d * 9 * s, 27 * s, nx - d * 4 * s, 25 * s)
         c.set_source_rgba(*INK); c.set_line_width(ink_w * 0.75); c.stroke()
         # ---- mouth
-        talk = ex.get('talk', 0.0); mood = ex.get('mouth', 'flat')
+        talk = ex.get('talk', 0.0); mood = ex.get('mouth', 'flat'); crv = ex.get('curve', 0.0)
         vis = ex.get('vis')            # (open, wide, round) from viseme_track
         if vis is None: vis = (talk, 0.0, 0.0)
         mx, my = fo * 1.1, 44 * s
@@ -237,9 +248,10 @@ def toon_head(c, J, d, s, spec, ex, t):
             ow = 12 * s * (1 + 0.38 * wd - 0.42 * rd); oh = (3 + 12 * op * (1 - 0.35 * wd) + 4 * rd * op) * s
             top = (3 - 2 * rd) * s
             def mpath():
-                c.move_to(mx - ow, my); c.curve_to(mx - ow * 0.6, my - top, mx + ow * 0.6, my - top, mx + ow, my)
+                cy_ = my - 4.0 * s * crv
+                c.move_to(mx - ow, cy_); c.curve_to(mx - ow * 0.6, my - top, mx + ow * 0.6, my - top, mx + ow, cy_)
                 k = 0.7 + 0.28 * rd
-                c.curve_to(mx + ow * k, my + oh, mx - ow * k, my + oh, mx - ow, my); c.close_path()
+                c.curve_to(mx + ow * k, my + oh, mx - ow * k, my + oh, mx - ow, cy_); c.close_path()
             mpath(); ink_fill(c, hexc('3a1420'), ink_w * 0.7)
             c.save(); mpath(); c.clip()
             c.rectangle(mx - ow, my - 3 * s, 2 * ow, (3.5 + 2.5 * wd) * s); fill(c, (0.95, 0.93, 0.88, 1))
@@ -256,7 +268,7 @@ def toon_head(c, J, d, s, spec, ex, t):
             elif mood == 'side':
                 c.move_to(mx + d * -2 * s, my + 1 * s); c.line_to(mx + d * 14 * s, my - 1 * s)
             else:
-                cv = {'flat': 0, 'grim': -2, 'frown': -6, 'smile': 6}.get(mood, 0) * s
+                cv = {'flat': 0, 'grim': -2, 'frown': -6, 'smile': 6}.get(mood, 0) * s + 6 * crv * s
                 c.move_to(mx - 12 * s, my - cv); c.curve_to(mx - 4 * s, my + cv * 0.6, mx + 4 * s, my + cv * 0.6, mx + 12 * s, my - cv)
             if spec.get('lips'):
                 c.stroke_preserve(); c.set_source_rgba(*hexc(spec['lips'])); c.set_line_width(ink_w * 0.45); c.stroke()
@@ -273,8 +285,10 @@ def toon_head(c, J, d, s, spec, ex, t):
         c.move_to(-rx * 1.2, -ry * 1.2); c.line_to(rx * 1.2, -ry * 1.2); c.line_to(rx * 1.2, ry * 0.1)
         c.curve_to(rx * 0.5, ry * 0.32, -rx * 0.5, ry * 0.32, -rx * 1.2, ry * 0.1); c.close_path(); fill(c, hair)
         c.restore(); head_path(); c.set_source_rgba(*INK); c.set_line_width(ink_w); c.stroke()
+    hj = ex.get('hat_jolt', 0.0)     # fight hit: hat jolts back and lifts (angle, lift) or a strength 0..1
+    hj_ang, hj_lift = hj if isinstance(hj, tuple) else (-d * float(hj) * 0.34, float(hj) * 14.0 * s)
     if spec['hat'] == 'fedora':
-        c.save(); c.translate(0, -9 * s)
+        c.save(); c.translate(0, -9 * s - hj_lift); c.rotate(hj_ang)
         c.move_to(-rx * 0.98, -ry * 0.35); c.curve_to(-rx * 1.04, ry * 0.05, -rx * 0.92, ry * 0.1, -rx * 0.86, ry * 0.12); c.line_to(-rx * 0.8, -ry * 0.3); c.close_path()
         ink_fill(c, hair, ink_w * 0.8)
         # crown
@@ -292,6 +306,7 @@ def toon_head(c, J, d, s, spec, ex, t):
     elif spec['hat'] == 'cap':
         c.move_to(-rx * 1.0, -ry * 0.2); c.curve_to(-rx * 1.05, -ry * 1.15, rx * 1.05, -ry * 1.15, rx * 1.0, -ry * 0.2)
         c.curve_to(rx * 0.3, -ry * 0.5, -rx * 0.3, -ry * 0.5, -rx * 1.0, -ry * 0.2); c.close_path(); ink_fill(c, hair, ink_w)
+        c.save(); c.translate(0, -hj_lift); c.rotate(hj_ang)
         c.move_to(-rx * 1.05, -ry * 0.55); c.curve_to(-rx * 0.9, -ry * 1.25, rx * 1.1, -ry * 1.25, rx * 1.15, -ry * 0.6); c.close_path(); ink_fill(c, hat, ink_w)
         if view == 'side':
             c.move_to(d * rx * 0.1, -ry * 0.62); c.curve_to(d * rx * 0.9, -ry * 0.72, d * rx * 1.5, -ry * 0.62, d * rx * 1.55, -ry * 0.52)
@@ -299,6 +314,7 @@ def toon_head(c, J, d, s, spec, ex, t):
         elif view == 'front':
             c.move_to(-rx * 0.95, -ry * 0.55); c.curve_to(-rx * 0.6, -ry * 0.32, rx * 0.6, -ry * 0.32, rx * 0.95, -ry * 0.55)
             c.curve_to(rx * 0.6, -ry * 0.62, -rx * 0.6, -ry * 0.62, -rx * 0.95, -ry * 0.55); c.close_path(); ink_fill(c, shade(hat, 0.8), ink_w)
+        c.restore()
     elif spec['hat'] == 'helmet':
         c.move_to(-rx * 1.0, -ry * 0.45); c.curve_to(-rx * 0.9, -ry * 1.9, rx * 0.9, -ry * 1.9, rx * 1.0, -ry * 0.45); c.close_path(); ink_fill(c, hat, ink_w)
         c.move_to(-rx * 1.2, -ry * 0.45); c.line_to(rx * 1.2, -ry * 0.45); c.set_source_rgba(*INK); c.set_line_width(9 * s); c.stroke()
@@ -376,8 +392,10 @@ def toon_figure(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax',
     for k, o in (('f', off_f), ('n', off_n)):
         J['elb_' + k] = (J['elb_' + k][0] + o[0], J['elb_' + k][1] + o[1]); J['hand_' + k] = (J['hand_' + k][0] + o[0], J['hand_' + k][1] + o[1])
     # far arm
-    noodle(c, [sh_f, J['elb_f'], J['hand_f']], lw * 0.95, shade(coat, 0.72), s)
-    toon_hand(c, J['hand_f'], J['elb_f'], d, s, hands[1], shade(skin, 0.75))
+    if 'fold' not in ex:
+        if ARM_HOOK.get('limb'): ARM_HOOK['limb'](c, sh_f, J['elb_f'], J['hand_f'], lw * 0.95, shade(coat, 0.72), s, d, False)
+        else: noodle(c, [sh_f, J['elb_f'], J['hand_f']], lw * 0.95, shade(coat, 0.72), s)
+        toon_hand(c, J['hand_f'], _bent(J['elb_f'], J['hand_f'], ex.get('wr_f', 0.0) + pose.get('wr_f', 0.0), d), d, s * ARM_HOOK.get('hand', 1.0), hands[1], shade(skin, 0.75))
     # legs
     for side, f in (('f', 0.72), ('n', 1.0)):
         noodle(c, [J['hip'], J['knee_' + side], J['ank_' + side]], 32 * s * b * spec.get('legw', 1.0), shade(trou, f), s)
@@ -436,10 +454,26 @@ def toon_figure(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax',
         sw_ = ex.get('sway', 0.0)
         noodle(c, [(neck[0] + d * 12 * s, neck[1] + 10 * s), (neck[0] + d * (18 - 26 * sw_) * s, neck[1] + 44 * s), (neck[0] + d * (18 - 44 * sw_) * s, neck[1] + (80 - 8 * abs(sw_)) * s)], 16 * s, sc, s)
     toon_head(c, J, d, s, spec, ex, t)
-    noodle(c, [sh_n, J['elb_n'], J['hand_n']], lw, coat, s)
     PROP_HOOK['skin'] = skin; PROP_HOOK['coat'] = coat
-    if ex.get('prop') not in PROP_HOOK.get('grip', ()):
-        toon_hand(c, J['hand_n'], J['elb_n'], d, s, hands[0], skin)
+    if ex.get('ik_n') is not None:
+        tg = ex['ik_n']; k_ik = ex.get('ik_k', 1.0)
+        if tg[0] in ('head', 'neck', 'hip'):
+            base_ = J[tg[0]]; tg = (base_[0] + d * tg[1] * s, base_[1] + tg[2] * s)
+        L1 = math.hypot(J['elb_n'][0] - sh_n[0], J['elb_n'][1] - sh_n[1]); L2 = math.hypot(J['hand_n'][0] - J['elb_n'][0], J['hand_n'][1] - J['elb_n'][1])
+        tx_ = lerp(J['hand_n'][0], tg[0], k_ik); ty_ = lerp(J['hand_n'][1], tg[1], k_ik)
+        D = min(math.hypot(tx_ - sh_n[0], ty_ - sh_n[1]), (L1 + L2) * 0.999); D = max(D, abs(L1 - L2) + 1)
+        a = math.atan2(ty_ - sh_n[1], tx_ - sh_n[0]); b = math.acos(clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1))
+        cands = [(sh_n[0] + L1 * math.cos(a + sg * b), sh_n[1] + L1 * math.sin(a + sg * b)) for sg in (1, -1)]
+        want = ex.get('ik_bend', 'down')
+        E_ = max(cands, key=lambda p: p[1]) if want == 'down' else max(cands, key=lambda p: -d * p[0])
+        J['elb_n'] = E_; J['hand_n'] = (sh_n[0] + (E_[0] - sh_n[0]) + L2 * math.cos(math.atan2(ty_ - E_[1], tx_ - E_[0])), E_[1] + L2 * math.sin(math.atan2(ty_ - E_[1], tx_ - E_[0])))
+    if 'fold' in ex and FOLD_HOOK.get('fn'):
+        FOLD_HOOK['fn'](c, J, sh_n, sh_f, d, s, ex['fold'], coat, skin, lw, hands)
+    else:
+        if ARM_HOOK.get('limb'): ARM_HOOK['limb'](c, sh_n, J['elb_n'], J['hand_n'], lw, coat, s, d, True)
+        else: noodle(c, [sh_n, J['elb_n'], J['hand_n']], lw, coat, s)
+        if ex.get('prop') not in PROP_HOOK.get('grip', ()):
+            toon_hand(c, J['hand_n'], _bent(J['elb_n'], J['hand_n'], ex.get('wr_n', 0.0) + pose.get('wr_n', 0.0), d), d, s * ARM_HOOK.get('hand', 1.0), hands[0], skin)
     if ex.get('prop') and PROP_HOOK.get('fn'): PROP_HOOK['fn'](c, ex['prop'], J['hand_n'], J['elb_n'], d, s, t)
     return J
 

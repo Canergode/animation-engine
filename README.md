@@ -1,80 +1,85 @@
-# Jake Marlow – Toon-Noir Animation Engine
+# Toon-Noir Animation Engine
 
-![Preview](docs/preview.jpg)
+![Two characters talking in a 1945 detective's office, drawn entirely in code](docs/demo.gif)
 
-A small 2D animation engine written in pure Python, used to produce the 1945 London detective series on the **Jake Marlow** YouTube channel.
-Every frame is drawn procedurally with [pycairo](https://pycairo.readthedocs.io/) and encoded with ffmpeg. No drawing software, no sprites.
+A 2D animation engine in pure Python. You write a script; it draws the characters, moves their lips to the voice track, chooses camera shots and renders the video. Every frame is drawn in code with [pycairo](https://pycairo.readthedocs.io/): no drawing software, no sprites, no image generation.
 
-## Features
+It produces *The Sovereign Case*, a 1945 London detective series on the [Jake Marlow](https://www.youtube.com/@JakeMarlow-w8g) YouTube channel, with episodes of 12 minutes and more.
 
-- **Rigged characters**: forward-kinematics skeleton, walk and run cycles, poses (sit, kneel, examine, phone, read…), front, back and 3/4 views
-- **Toon-noir look**: thick ink outlines with a subtle line boil, flat colour plus one cel-shadow tone, inked backgrounds
-- **Faces**: almond eyes with blinking and saccades, expression presets (grim, suspicious, worried, smirk…)
-- **Lip sync from audio**: per-frame visemes (closed / open / wide / round) extracted from the voice track
-- **Lighting**: light maps, rim light on every character, soft cast shadows, bloom, film grade, grain, letterbox
-- **Depth of field**: blurred background variants and rack focus
-- **Atmosphere & FX**: rain, rain on window glass, fog, pipe smoke, breath vapour, press camera flashes, light beams, dust motes
-- **Locations**: crime alley, pub, docks, detective's office, police station, Victoria Embankment, an empty flat
-- **Cast & props**: detective, partner, inspector, constable, reporters, a dog; pipe, magnifier, notebook, coin, pocket watch, newspaper, telephone, camera…
+## What it does
 
-## Structure
+- **Script to scene**: a line is `(speaker, text, pause, acting)`. Timing comes from the voice files.
+- **Lip sync from audio**: mouth shapes and head nods are extracted from each recording.
+- **Acting**: 14 emotions with smooth transitions, listeners who react, and gestures that land on stressed words. Each character has their own manner.
+- **Automatic camera**: wide, two-shot, close-up and reaction shots, with slow push-ins on serious lines.
+- **Rigged characters**: forward kinematics plus two-bone IK, planted walk cycles, jointed hands.
+- **Look**: ink outlines, light maps, rim light, cast shadows, fog, rain, film grain.
+- **Fight choreography**: attacks and defences defined as timed beats.
 
-| File | Contents |
-|---|---|
-| `engine.py` | Base: canvas size, maths helpers, camera, poses, lighting, rain, fog, grain, subtitles |
-| `engine3.py` | Toon character renderer: body, hands, head, eyes, mouth, hats and hair |
-| `interiors3.py` | Office and police station backgrounds |
-| `engine4.py` | Extra cast, poses, props, the dog, doors, locations, cinematic cards |
-| `engine5.py` | Rim light and shadow layers, depth of field, visemes, particles, new cast, props and locations |
-| `demo8.py` | 42-second showcase scene (renders the video) |
-| `tts8.py` | Generates the demo voice lines with Kokoro TTS |
-| `mix8.py` | Builds the demo soundtrack (voices, ambience, effects, music) |
+## Quick start
 
-## Requirements
-
-- Python 3.10+
-- ffmpeg on your PATH
-- The **Crimson Text** font installed (used for subtitles and titles)
-- Python packages: `pip install -r requirements.txt`
-- For voices: the Kokoro model files `kokoro-v1.0.onnx` and `voices-v1.0.bin` in a `models/` folder (download them from the kokoro-onnx project; they are not included in this repository)
-
-## Usage
+You need Python 3.10+, [ffmpeg](https://ffmpeg.org/) on your PATH and, for the right look, the free *Crimson Text* font. On Linux and macOS, pycairo also needs the cairo library (`libcairo2-dev` or `brew install cairo pkg-config`).
 
 ```bash
-# 1. voice lines -> vo/
-python tts8.py
+git clone https://github.com/Canergode/animation-engine.git
+cd animation-engine
+pip install -r requirements.txt
 
-# 2. preview single frames -> out/d8_<shot>_<time>.png
-python demo8.py still E@4 M@9 O@3
-
-# 3. render every shot -> out/d8_<shot>.mp4
-python demo8.py video
-
-# 4. soundtrack -> out/d8_mix.wav
-python mix8.py
-
-# 5. join shots and add sound
-cd out
-printf "file 'd8_%s.mp4'\n" E R J M O W > list.txt
-ffmpeg -f concat -safe 0 -i list.txt -c copy video.mp4
-ffmpeg -i video.mp4 -i d8_mix.wav -map 0:v -map 1:a -c:v copy -c:a aac -shortest demo.mp4
+python examples/mini_episode/scene.py still 2     # one frame
+python examples/mini_episode/scene.py video       # the scene above, with voices
 ```
 
-## Minimal example
+## Writing a scene
 
 ```python
-from engine5 import *
-
-surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
-c = cairo.Context(surf)
-paint_bg(c, 'emb', embankment)
-actor(c, lambda cc: toon_figure(cc, 'jake', 900, 990, 1, 1.0, POSES['stand'], t=0, expr='grim'),
-      rim=dict(dir=(0.3, -1), col=(0.75, 0.85, 1.0), k=0.7), shadow=dict(ground=990, k=0.35))
-apply_light(c, lightmap(EMB_LIGHTS(), ambient=(0.55, 0.58, 0.68)))
-flush_rims(c)
-surf.write_to_png('frame.png')
+SCENES = {'s01': [
+    ('david', "What's wrong with the clock?", 0.4, dict(emo='curious')),
+    ('jake',  "Nothing. That's the problem.", 0.6, dict(emo='suspicious', push=True, react={'david': 'surprised'})),
+]}
 ```
 
-## License
+```python
+st = stage9.Stage('s01')
+st.bg = stage9.office_bg(night=True)
+st.add(stage9.Actor('david', 'david', 640, 1))
+st.add(stage9.Actor('jake', 'jake', 1060, -1))
+stage9.save_video(st, 'scene.mp4')
+```
 
-MIT – see `LICENSE`.
+| Option | Values |
+|---|---|
+| `emo` | neutral, calm, focused, suspicious, curious, surprised, stunned, worried, sad, angry, annoyed, amused, warm, cold |
+| `arm` | small, offer, both, precise, point, chop, chest, shrug, none. Left out: chosen from the character's manner |
+| `react` | what a listener feels, for example `{'david': 'stunned'}` |
+| `push` | slow camera move towards the speaker |
+
+The full example is in [`examples/mini_episode`](examples/mini_episode). `make_voices.py` there speaks a new script with the open Kokoro TTS model.
+
+## How the code is organised
+
+The engine grew version by version while the series was being made. Each module builds on the one before it.
+
+| Module | Adds |
+|---|---|
+| `engine.py`, `engine3.py` | canvas, camera, light, weather; the character renderer |
+| `interiors3.py`, `engine4.py` | sets, cast, poses, props |
+| `engine5.py`, `engine6.py` | rim light, shadows, lip sync, planted walking |
+| `engine7.py`, `engine8.py` | inverse kinematics, gripped props, pose blending |
+| `engine9.py` | faster compositing, emotions, listener reactions |
+| `engine10.py`, `engine11.py` | gesture planning, wrists, jointed fingers |
+| `fight8.py` | fight choreography |
+| `stage9.py` | the scene system that ties it together |
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+21 tests check, among other things, that joints never jump between frames, feet stay planted and the fast compositing matches the original.
+
+## Credits
+
+Created by [Caner](https://github.com/Canergode), developed with Claude as an AI coding assistant. The fight system and parts of `engine8.py` are adapted from a friend's fork of this project. Example voices: Kokoro TTS.
+
+MIT licensed, see [LICENSE](LICENSE).
