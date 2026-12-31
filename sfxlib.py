@@ -72,4 +72,5 @@ def loop2(name, dur, take=0, a=2.0, b=7.5, rate=1.0, rise=0.0):
     """a steady engine of any length: the even part of the take, joined to itself with crossfades; rise bends the pitch over the length."""
     x = _lp(raw2(name, take)[int(a * SR):int(b * SR)], 3200); f = int(.5 * SR); w = np.sin(np.linspace(0, np.pi / 2, f)); n = int(dur * SR * max(1, rate) * (1 + abs(rise))) + 2 * SR; out = x.copy()
     while len(out) < n: out = np.concatenate([out[:-f], out[-f:] * w[::-1] + x[:f] * w, x[f:]])
-    t = np.arange(int(dur * SR)) / SR; y = np.interp(np.cumsum(rate * (1 + rise * t / dur)), np.arange(len(out)), out); y *= LOUD2[name] / np.sqrt(np.mean(y ** 2)); k = int(.12 * SR); y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k); return .97 * np.tanh(y / .97)
+    t = np.arange(int(dur * SR)) / SR; y = np.interp(np.cumsum(rate * (1 + rise * t / dur)), np.arange(len(out)), out); y = y - .55 * _lp(y, 110) + 1.5 * _bp(y, 170, 1100)      # more of the part that a phone speaker can play
+    y *= LOUD2[name] / np.sqrt(np.mean(y ** 2)); k = int(.12 * SR); y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k); return .97 * np.tanh(y / .97)
