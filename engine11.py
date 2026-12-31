@@ -33,7 +33,7 @@ def _paint(c, col): c.set_source_rgba(*col[:3], 1); c.fill()
 def hand11(c, wrist, elbow, d, s, kind, col):
     if kind == 'pocket': return _hand6(c, wrist, elbow, d, s, kind, col)
     if engine3.PROP_HOOK.get('gloves'): col = engine3.PROP_HOOK['gloves']
-    ang = math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]); ol = OW * 0.82; dk = shade(col, 0.86); glove = bool(engine3.PROP_HOOK.get('gloves'))
+    ang = math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]); ol = OW * 0.82 * min(1.0, 2.2 / max(s, .01)); dk = shade(col, 0.86); glove = bool(engine3.PROP_HOOK.get('gloves'))
     c.save(); c.translate(*wrist); c.rotate(ang); c.scale(s, s * d); c.new_path(); c.set_fill_rule(cairo.FILL_RULE_WINDING)
     line = (*INK[:3], 1) if not glove else (*shade(col, 0.45)[:3], 1)
     if kind == 'fist':

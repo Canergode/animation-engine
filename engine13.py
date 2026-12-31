@@ -55,7 +55,7 @@ def toon_figure13(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax
     if 'fold' in ex and ex['fold'] > .02 or who not in CAST3 or CAST3[who].get('height', 1) < .7: return _old_figure(c, who, x, ground, d, s, pose, t=t, hands=hands, **{k: v for k, v in ex.items() if k != 'yaw'})
     ex = think(who, t, d, dict(ex)); p, J = pose_joints(who, x, ground, d, s, pose or POSES['stand'], t, hands, ex); prop = ex.get('prop'); J['nohand'] = prop in engine3.PROP_HOOK.get('grip', ())
     boil_seed(t); yaw = ex.get('yaw')
-    for k_ in ('paper', 'grip3', 'xy_n', 'xy_f', 'xy_head_n', 'xy_head_f', 'after', 'nohands'):
+    for k_ in ('paper', 'grip3', 'xy_n', 'xy_f', 'xy_head_n', 'xy_head_f', 'after', 'nohands', 'skiparm'):
         if k_ in ex: J[k_] = ex[k_]; J['ex'].pop(k_, None)
     if CAPTURE['on']: CAPTURE['got'][who] = (p, J, prop); return J
     if yaw is not None:
@@ -147,6 +147,7 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
         l = side[q]; S_ = J['s' + q]; ds = (J['e' + q] - S_) * d / s0, (J['h' + q] - S_) * d / s0; hs = F(J['sh'])[0] + (-30 if side[q] * sn_ > 0 else 14) * abs(sn_) ** 1.5; y0 = (p.ground - J['sh'][1]) / s0 - 15; e = (hs + ds[0][0], y0 - ds[0][1] * d); h = (hs + ds[1][0], y0 - ds[1][1] * d); fwd = clamp(h[0] / 150)
         return pr(hs + l * J['tw'] * 12, l * (w1 - 6), y0 + 2), pr(e[0], l * lerp(w1 + 14, w1 + 4, fwd), e[1]), pr(h[0], l * lerp(w1 + 4, (w1 - 34) * (1 - lat), fwd), h[1])
     def arm(q):
+        if q in J.get('skiparm', ()): J['sh_' + q] = limb_(q)[0][0]; return
         S0, E, Hd = limb(q); w = 31 * s * b; col_ = coat if q == 'n' or ac > .7 else shade(coat, .82); kd = J['hands'][0 if q == 'n' else 1]; _chain(c, [(S0[0], w * 1.14 * S0[1]), (E[0], w * E[1]), (Hd[0], w * .84 * Hd[1])], col_, s); v = Hd[0] - E[0]; L_ = np.hypot(*v) or 1; u = v / L_; r = w * .46
         if L_ > 14 * s: e0 = Hd[0] - u * 5 * s; n = np.array([-u[1], u[0]]) * r; [(c.move_to(*(e0 - n)), c.line_to(*(e0 + n)), c.set_line_cap(cairo.LINE_CAP_ROUND), c.set_source_rgba(*cc[:3], 1), c.set_line_width(ww), c.stroke()) for ww, cc in ((12 * s + 2 * OW * s, INK), (12 * s, shade(col_, .86)))]
         J['got_' + q] = tuple(Hd[0]); J['dir_' + q] = u
@@ -216,9 +217,13 @@ def head_yaw(c, p, J, t, yaw, hd, s):
         rx, ry = 60 * hs, 74 * hs; c.save(); c.translate(*hp); c.rotate(dd * ang); c.move_to(dd * rx * .5, -ry * .3); c.curve_to(dd * rx * 1.12, -ry * .25, dd * rx * 1.02, ry * .02, dd * rx * 1.15, ry * .20); c.curve_to(dd * rx * 1.24, ry * .30, dd * rx * 1.08, ry * .33, dd * rx * 1.04, ry * .42); c.curve_to(dd * rx * 1.02, ry * .7, dd * rx * .7, ry * .95, dd * rx * .3, ry * .9); c.close_path(); ink_fill(c, hexc(spec['skin']), OW * hs); c.restore()
     toon_head(c, dict(head=hp, head_ang=ang), dd, hs, sp, dict(ex, view=view, tilt=ang * .4), t); Q = dict(J, head=np.array(hp), head_ang=ang)
     if view != 'back': _face_over(c, Q, dd, hs, spec, F, 1 if view == 'side' else 0); face_detail(c, Q, dd, hs, spec, ex, t, view)
-    elif not bare: c.save(); c.translate(*hp); c.rotate(dd * ang); c.new_path(); c.move_to(-57 * hs, -18 * hs); c.curve_to(-60 * hs, 26 * hs, -46 * hs, 44 * hs, -30 * hs, 48 * hs); c.line_to(0, 42 * hs); c.line_to(30 * hs, 48 * hs); c.curve_to(46 * hs, 44 * hs, 60 * hs, 26 * hs, 57 * hs, -18 * hs); c.close_path(); fill(c, hexc(spec['hair'])); c.restore()
+    elif not bare: c.save(); c.translate(*hp); c.rotate(dd * ang); c.new_path(); c.move_to(-57 * hs, -18 * hs); c.curve_to(-60 * hs, 26 * hs, -46 * hs, 44 * hs, -30 * hs, 48 * hs); c.line_to(0, 42 * hs); c.line_to(30 * hs, 48 * hs); c.curve_to(46 * hs, 44 * hs, 60 * hs, 26 * hs, 57 * hs, -18 * hs); c.close_path(); fill(c, hexc(spec['hair'])); (_crown(c, hs, spec) if spec['hat'] == 'none' and spec.get('hairstyle') != 'bald' else None); c.restore()
     if bare: (_hair(c, Q, dd, hs, spec) if view == 'side' else _hair_front(c, Q, hs, spec, view == 'back'))
 PROPS13 = {}
+def _crown(c, s, spec):
+    """the hair of a hatless head seen from behind: no hairline, only the way it falls from the crown."""
+    h = hexc(spec['hair']); c.move_to(-57 * s, -12 * s); c.curve_to(-60 * s, -88 * s, 60 * s, -88 * s, 57 * s, -12 * s); c.line_to(57 * s, 4 * s); c.line_to(-57 * s, 4 * s); c.close_path(); fill(c, h); c.set_line_cap(cairo.LINE_CAP_ROUND)
+    for i, x in enumerate((-40, -22, -3, 17, 36)): c.move_to((4 + x * .12) * s, -56 * s); c.curve_to(x * .8 * s, -40 * s, x * 1.12 * s, -8 * s, x * 1.05 * s, (22 + 5 * (i % 2)) * s); c.set_source_rgba(*shade(h, .66)[:3], .75); c.set_line_width(2.4 * s); c.stroke()
 # ================================================================== a sheet of paper, held the way people hold one
 def _finger(c, a, b, w, s, col):
     for g_, cc in ((2.6, INK), (0, col)): c.move_to(*a); c.line_to(*b); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_width((w + 2 * g_) * s); c.set_source_rgba(*cc[:3], 1); c.stroke()

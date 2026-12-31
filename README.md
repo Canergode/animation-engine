@@ -96,6 +96,8 @@ The engine grew version by version while the series was being made. Each module 
 | `engine10.py`, `engine11.py` | gesture planning, wrists, jointed fingers |
 | `engine12.py` | simulated bodies for action, motion blur, action camera, slow motion |
 | `engine13.py` | the simulated body in conversations, any camera angle, thinking faces, props, weather, stairs, cars |
+| `engine14.py` | mouth shapes aligned to the recorded speech, mixable feelings (lying, fear, tears), touch, walking towards the lens, extras, insert shots |
+| `qa14.py` | automatic checks of a finished scene: overlapping faces, heads cut off by the frame, jumps, things that pop up |
 | `sfxlib.py` | layered sound effects for shots, punches, falls and breaking wood |
 | `fight8.py` | the earlier, pose-based fight system |
 | `stage9.py` | the scene system that ties it together |

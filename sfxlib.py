@@ -74,3 +74,14 @@ def loop2(name, dur, take=0, a=2.0, b=7.5, rate=1.0, rise=0.0):
     while len(out) < n: out = np.concatenate([out[:-f], out[-f:] * w[::-1] + x[:f] * w, x[f:]])
     t = np.arange(int(dur * SR)) / SR; y = np.interp(np.cumsum(rate * (1 + rise * t / dur)), np.arange(len(out)), out); y = y - .55 * _lp(y, 110) + 1.5 * _bp(y, 170, 1100)      # more of the part that a phone speaker can play
     y *= LOUD2[name] / np.sqrt(np.mean(y ** 2)); k = int(.12 * SR); y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k); return .97 * np.tanh(y / .97)
+
+# ---- third pack: the interview (sfx/pack3.mp3), 5.5 s for each take
+PACK3 = os.path.join(HERE, 'sfx', 'pack3.mp3'); ORDER3 = [f'{n}_{i}' for n in ('cuffs', 'knob', 'tick', 'photo', 'grab', 'pencil', 'typing', 'slam') for i in (0, 1)]; _P3 = {}
+def has3(): return os.path.exists(PACK3)
+def get3(name, take=0, a=0.0, b=5.5, peak=.2, floor=.05):
+    """a piece (seconds a..b of the take) with its loudest 40 ms at the given level; pauses between the sounds are made silent."""
+    if not _P3:
+        q = np.frombuffer(subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', PACK3, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
+        for k, n in enumerate(ORDER3): _P3[n] = q[int(k * 5.5 * SR):int((k + 1) * 5.5 * SR)]
+    y = _P3[f'{name}_{take}'][int(a * SR):int(b * SR)].copy(); m = np.convolve(np.abs(y), np.ones(960) / 960, 'same'); y *= np.clip(np.convolve((m > floor * m.max()).astype(float), np.ones(2400) / 2400, 'same') * 1.6, 0, 1); k = min(len(y) // 2, int(.02 * SR)); y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k)
+    e = np.sqrt(np.convolve(y ** 2, np.ones(1920) / 1920, 'same')).max() + 1e-9; return .97 * np.tanh(y * peak / e / .97)

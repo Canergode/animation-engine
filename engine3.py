@@ -104,6 +104,8 @@ EXPR = {
     'sad': dict(lid=0.4, sad=0.9, mouth='frown', look=(0.2, 0.6)),
 }
 EYE_HOOK = {}
+MOUTH_HOOK = {}    # 'fn'(c, mx, my, d, s, spec, ex) -> True when it has drawn the mouth
+HEAD_LOG = None    # a list collects (hat colour, x, y, radius, view, alpha) of every head in picture coordinates, for the automatic checks
 FOLD_HOOK = {}
 ARM_HOOK = {}      # 'limb'(c, sh, elb, hand, w, col, s, d, near) draws a sleeve; ex wr_n / wr_f turn the hand at the wrist
 def _bent(elb, hand, a, d):
@@ -112,6 +114,7 @@ def _bent(elb, hand, a, d):
 def toon_head(c, J, d, s, spec, ex, t):
     ex = {**EXPR.get(ex.get('expr', 'neutral'), {}), **{k: v for k, v in ex.items() if k != 'expr'}}
     hx, hy = J['head']
+    if HEAD_LOG is not None: HEAD_LOG.append((spec.get('who', spec['coat'] + spec['hair'] + spec['skin']), *c.user_to_device(hx, hy), c.user_to_device_distance(0, 74 * s)[1], ex.get('view', 'side'), id(c.get_target())))
     skin = hexc(spec['skin']); ink_w = OW * s
     rx, ry = 60 * s, 74 * s
     tilt = J['head_ang'] * 0.6 + ex.get('tilt', 0)
@@ -189,8 +192,9 @@ def toon_head(c, J, d, s, spec, ex, t):
             almond(x0, y0, w, h); fill(c, (0.97, 0.95, 0.9, 1))
             c.save(); almond(x0, y0, w, h); c.clip()
             px = x0 + lk * w * 0.42; py = y0 + lky * h * 0.4
-            ell(c, px, py, 6.2 * s, 6.2 * s); fill(c, iris)
-            ell(c, px, py, 3.0 * s, 3.0 * s); fill(c, INK)
+            ik_ = ex.get('iris_k', 1.0); ell(c, px, py, 6.2 * s * ik_, 6.2 * s * ik_); fill(c, iris)
+            ell(c, px, py, 3.0 * s * ik_ * ex.get('pupil', 1.0), 3.0 * s * ik_ * ex.get('pupil', 1.0)); fill(c, INK)
+            if ex.get('red'): ell(c, x0 - side * w * .9, y0 + h * .2, w * .5, h * .8); fill(c, (.85, .25, .25, .35 * ex['red']))
             ell(c, px + 1.8 * s, py - 1.8 * s, 1.3 * s, 1.3 * s); fill(c, (1, 1, 1, 0.9))
             if lid > 0.02:
                 ly = y0 - h * 1.1 + 2.1 * h * lid
@@ -243,7 +247,8 @@ def toon_head(c, J, d, s, spec, ex, t):
         vis = ex.get('vis')            # (open, wide, round) from viseme_track
         if vis is None: vis = (talk, 0.0, 0.0)
         mx, my = fo * 1.1, 44 * s
-        if vis[0] > 0.08:
+        if MOUTH_HOOK.get('fn') and MOUTH_HOOK['fn'](c, mx, my, d, s, spec, ex): pass
+        elif vis[0] > 0.08:
             op, wd, rd = vis
             ow = 12 * s * (1 + 0.38 * wd - 0.42 * rd); oh = (3 + 12 * op * (1 - 0.35 * wd) + 4 * rd * op) * s
             top = (3 - 2 * rd) * s
