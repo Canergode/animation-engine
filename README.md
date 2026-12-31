@@ -9,13 +9,20 @@ It produces *The Sovereign Case*, a 1945 London detective series on the [Jake Ma
 ## What it does
 
 - **Script to scene**: a line is `(speaker, text, pause, acting)`. Timing comes from the voice files.
-- **Lip sync from audio**: mouth shapes and head nods are extracted from each recording.
+- **Lip sync from audio**: the phonemes of a line are aligned to the recording, so an *f* tucks the lip, an *m* closes the mouth and an *o* rounds it. Head nods land on stressed syllables.
 - **Acting**: 14 emotions with smooth transitions, listeners who react, and gestures that land on stressed words. Each character has their own manner.
 - **Automatic camera**: wide, two-shot, close-up and reaction shots, with slow push-ins on serious lines.
 - **Rigged characters**: forward kinematics plus two-bone IK, planted walk cycles, jointed hands.
 - **Any angle**: the same body drawn from the side, front, back and everything between, with over-the-shoulder shots.
+- **Feelings that mix**: fear, tears, doubt or a lie are amounts that can be blended and faded. A liar blinks too often and looks away at the wrong moment.
+- **Touch**: a collar grabbed with both fists, a hand on a shoulder, handcuffs, one person holding up another.
+- **Extras and insert shots**: generated passers-by with something to do, and close-ups of a photograph, a clock, a notebook or a door knob.
 - **Thinking faces**: a breath before speaking, glances away while finding the words, swallowing, small doubts.
 - **Props, weather, cars**: doors, glasses, letters, telephones; rain, wet reflections, lightning, light through a window; stairs, ladders and 1940s saloon cars.
+
+![An interview: the suspect panics, the detective grabs his collar](docs/interview.gif)
+
+![Two people talking while they walk towards the camera](docs/walk.gif)
 
 ![An over-the-shoulder shot in the detective's office](docs/angles.gif)
 
@@ -82,6 +89,17 @@ World(jake, bobby, dur=3)                                                       
 
 [`examples/action`](examples/action) is a complete chase: `python examples/action/scene.py video`.
 
+[`examples/interview`](examples/interview) is a one-minute scene with voices that uses most of the engine: `python examples/interview/scene.py video`.
+
+## Checking a scene
+
+```python
+import qa14
+qa14.report(qa14.check(frame, duration))      # frame(t) returns the picture at t seconds
+```
+
+The checker looks at the finished pictures and lists faces that overlap, heads cut off by the frame, sudden jumps and things that appear out of nowhere.
+
 ## How the code is organised
 
 The engine grew version by version while the series was being made. Each module builds on the one before it.
@@ -98,7 +116,7 @@ The engine grew version by version while the series was being made. Each module 
 | `engine13.py` | the simulated body in conversations, any camera angle, thinking faces, props, weather, stairs, cars |
 | `engine14.py` | mouth shapes aligned to the recorded speech, mixable feelings (lying, fear, tears), touch, walking towards the lens, extras, insert shots |
 | `qa14.py` | automatic checks of a finished scene: overlapping faces, heads cut off by the frame, jumps, things that pop up |
-| `sfxlib.py` | layered sound effects for shots, punches, falls and breaking wood |
+| `sfxlib.py` | layered sound effects for shots, punches, falls and breaking wood; can also use your own recorded packs (`sfx/`, not included) |
 | `fight8.py` | the earlier, pose-based fight system |
 | `stage9.py` | the scene system that ties it together |
 
@@ -108,7 +126,7 @@ The engine grew version by version while the series was being made. Each module 
 python -m unittest discover -s tests -v
 ```
 
-39 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
+49 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
 
 ## Credits
 
