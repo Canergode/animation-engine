@@ -54,3 +54,22 @@ def get(name, take=0):
         x = _P[f'{name}_{TAKES.get(name, (0, 1))[take % len(TAKES.get(name, (0, 1)))] % sum(n.startswith(name + "_") for n in ORDER)}']; m = np.convolve(np.abs(x), np.ones(96) / 96, 'same'); pk = int(m.argmax()) if name in ('shot', 'jaw', 'gut', 'block', 'fall', 'wood') else int(np.argmax(m > .35 * m.max())); q = m[max(0, pk - int(.06 * SR)):pk + 1]; on = max(0, pk - int(np.argmax(q[::-1] < .22 * m[pk])) - int(.002 * SR)); end = len(x) - int(np.argmax(m[::-1] > .012 * m.max())); y = x[on:end].copy(); k = min(len(y), int(.14 * SR)); y[-k:] *= np.linspace(1, 0, k) ** 2
         e = np.sqrt(np.convolve(y ** 2, np.ones(1920) / 1920, 'same')).max(); y = y * LOUD[name] / e; lim = .97; return lim * np.tanh(y / lim)
     return globals()[name](take)
+
+# ---- second pack: cars and office (sfx/pack2.mp3), 8 s for each take
+PACK2 = os.path.join(HERE, 'sfx', 'pack2.mp3'); ORDER2 = [f'{n}_{i}' for n in ('engine', 'idle', 'bump', 'crash', 'skid', 'bell', 'door', 'paper', 'lighter', 'chair') for i in (0, 1)]; SLOT2 = 8.0; _P2 = {}
+LOUD2 = dict(engine=.10, idle=.06, bump=.32, crash=.40, skid=.15, bell=.10, door=.13, paper=.06, lighter=.07, chair=.08)
+def has2(): return os.path.exists(PACK2)
+def raw2(name, take=0):
+    if not _P2:
+        a = np.frombuffer(subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', PACK2, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
+        for k, n in enumerate(ORDER2): _P2[n] = a[int(k * SLOT2 * SR):int((k + 1) * SLOT2 * SR)]
+    return _P2[f'{name}_{take}']
+def get2(name, take=0, dur=None):
+    """a one-shot of the second pack, from its onset; the quiet recording floor after the sound is gated away so nothing hisses."""
+    x = raw2(name, take); m = np.convolve(np.abs(x), np.ones(960) / 960, 'same'); on = max(0, int(np.argmax(m > .16 * m.max())) - int(.01 * SR)); y = x[on:].copy(); g = np.convolve((m[on:] > .06 * m.max()).astype(float), np.ones(2880) / 2880, 'same'); y *= np.clip(g * 1.6, 0, 1); end = len(y) - int(np.argmax(m[on:][::-1] > .03 * m.max())); y = y[:min(end + 1200, int(dur * SR) if dur else 1 << 30)]
+    k = min(len(y), int(.10 * SR)); y[-k:] *= np.linspace(1, 0, k) ** 2; e = np.sqrt(np.convolve(y ** 2, np.ones(1920) / 1920, 'same')).max(); y *= LOUD2[name] / e; return .97 * np.tanh(y / .97)
+def loop2(name, dur, take=0, a=2.0, b=7.5, rate=1.0, rise=0.0):
+    """a steady engine of any length: the even part of the take, joined to itself with crossfades; rise bends the pitch over the length."""
+    x = _lp(raw2(name, take)[int(a * SR):int(b * SR)], 3200); f = int(.5 * SR); w = np.sin(np.linspace(0, np.pi / 2, f)); n = int(dur * SR * max(1, rate) * (1 + abs(rise))) + 2 * SR; out = x.copy()
+    while len(out) < n: out = np.concatenate([out[:-f], out[-f:] * w[::-1] + x[:f] * w, x[f:]])
+    t = np.arange(int(dur * SR)) / SR; y = np.interp(np.cumsum(rate * (1 + rise * t / dur)), np.arange(len(out)), out); y *= LOUD2[name] / np.sqrt(np.mean(y ** 2)); k = int(.12 * SR); y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k); return .97 * np.tanh(y / .97)

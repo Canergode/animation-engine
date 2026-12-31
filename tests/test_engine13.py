@@ -31,4 +31,13 @@ class Acting(unittest.TestCase):
     def test_weather_and_cars_draw(self):
         s, c = canvas(); E.car_side(c, 900, 900, -1, 1, .3, 900, people=[('jake', 0, {}), ('david', 1, {})]); self.assertGreater(ink(s), 60000)
         s, c = canvas(); E.car_front(c, 960, 900, 1, .3, people=[('jake', -1, {})]); E.wet_floor(c, 800, .5); E.rain13(c, .5, 800); self.assertGreater(ink(s), 60000)
+class GripsAndLadder(unittest.TestCase):
+    def test_paper_grips_sit_on_opposite_edges(self):
+        g = E.paper_grips(dict(f=96, h=230, open=1.0, tilt=40)); self.assertEqual(set(g), {'n', 'f'})
+        self.assertGreater(abs(g['n'][1] - g['f'][1]), 40)          # one hand on each side of the sheet
+
+    def test_ladder_and_cigarette_draw(self):
+        s, c = canvas(); E.ladder(c, 960, 1000, 100, 1.0); E.lip_cigarette(c, {}, (500, 400), 1, 1.0, .5, 0, 1); self.assertGreater(ink(s), 3000)
+
+
 if __name__ == '__main__': unittest.main()

@@ -54,9 +54,14 @@ def pose_joints(who, x, ground, d, s, pose, t, hands, ex):
 def toon_figure13(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax', 'relax'), **ex):
     if 'fold' in ex and ex['fold'] > .02 or who not in CAST3 or CAST3[who].get('height', 1) < .7: return _old_figure(c, who, x, ground, d, s, pose, t=t, hands=hands, **{k: v for k, v in ex.items() if k != 'yaw'})
     ex = think(who, t, d, dict(ex)); p, J = pose_joints(who, x, ground, d, s, pose or POSES['stand'], t, hands, ex); prop = ex.get('prop'); J['nohand'] = prop in engine3.PROP_HOOK.get('grip', ())
-    if CAPTURE['on']: CAPTURE['got'][who] = (p, J, prop); return J
     boil_seed(t); yaw = ex.get('yaw')
-    if yaw is not None: draw_yaw(c, p, J, t, yaw, x, ground, s=p.s); return J
+    for k_ in ('paper', 'grip3', 'xy_n', 'xy_f', 'xy_head_n', 'xy_head_f', 'after', 'nohands'):
+        if k_ in ex: J[k_] = ex[k_]; J['ex'].pop(k_, None)
+    if CAPTURE['on']: CAPTURE['got'][who] = (p, J, prop); return J
+    if yaw is not None:
+        f_ = draw_yaw(c, p, J, t, yaw, x, ground, s=p.s, prop=FRONT_PROPS.get(prop), eye=(ground - J['head'][1]) / p.s - 20)
+        if J.get('after'): J['after'](c, p, J, f_, yaw, p.s, t)
+        return J
     if prop in GRIPPED: f_, o_ = GRIPPED[prop]; J['prop'] = lambda cc, x_, y_, a_, d_, s_: f_(cc, x_ + d_ * (o_ - 14) * s_, y_, d_, s_, t); prop = None
     draw_body(c, p, t, J=J); face_detail(c, J, d, p.s, CAST3[who], J['ex'], t)
     if prop: held13(c, prop, J, d, p.s, t)
@@ -129,11 +134,23 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
     hip, mid, sh = P(J['hip']), P(J['mid']), P(J['sh']); fh = F(J['sh'])[0]
     side = {'n': sg, 'f': -sg}                                                      # the limb that the side view calls near is the one nearer to the lens
     def limb(q):
+        S0, E, Hd = limb_(q); g3 = J.get('grip3', {}).get(q); xy = J.get('xy_' + q); L1, L2 = UARM * s * S0[1], FARM * s * S0[1]; out = 1 if S0[0][0] >= sh[0][0] else -1
+        if g3 is not None:                                 # a point in the body's own space: (forward, sideways, height)
+            H_ = pr(*g3); return S0, (_joint2(S0[0], H_[0], L1, L2, out, J.get('elbow_down', 1.0)), (S0[1] + H_[1]) / 2, (S0[2] + H_[2]) / 2), H_
+        if xy is not None and xy[2] > .01:                 # a point in the picture, or beside the head
+            tx, ty, k = xy[:3]
+            if J.get('xy_head_' + q): hq = P(J['head']); tx, ty = hq[0][0] + sg * tx * s, hq[0][1] + ty * s
+            if len(xy) > 4: L1, L2 = L1 * lerp(1, xy[4], k), L2 * lerp(1, xy[4], k)
+            q0 = Hd[0] + (np.array([tx, ty], float) - Hd[0]) * k; el = _joint2(S0[0], q0, L1, L2, xy[3] if len(xy) > 3 else out * .4, 1.0); v = q0 - el; q0 = el + v / (np.hypot(*v) or 1) * min(np.hypot(*v), L2 * 1.12); return S0, (E[0] + (el - E[0]) * min(1, k * 1.5), E[1], E[2]), (q0, Hd[1], max(Hd[2], 40 if not back else -40))
+        return S0, E, Hd
+    def limb_(q):
         l = side[q]; S_ = J['s' + q]; ds = (J['e' + q] - S_) * d / s0, (J['h' + q] - S_) * d / s0; hs = F(J['sh'])[0] + (-30 if side[q] * sn_ > 0 else 14) * abs(sn_) ** 1.5; y0 = (p.ground - J['sh'][1]) / s0 - 15; e = (hs + ds[0][0], y0 - ds[0][1] * d); h = (hs + ds[1][0], y0 - ds[1][1] * d); fwd = clamp(h[0] / 150)
         return pr(hs + l * J['tw'] * 12, l * (w1 - 6), y0 + 2), pr(e[0], l * lerp(w1 + 14, w1 + 4, fwd), e[1]), pr(h[0], l * lerp(w1 + 4, (w1 - 34) * (1 - lat), fwd), h[1])
     def arm(q):
         S0, E, Hd = limb(q); w = 31 * s * b; col_ = coat if q == 'n' or ac > .7 else shade(coat, .82); kd = J['hands'][0 if q == 'n' else 1]; _chain(c, [(S0[0], w * 1.14 * S0[1]), (E[0], w * E[1]), (Hd[0], w * .84 * Hd[1])], col_, s); v = Hd[0] - E[0]; L_ = np.hypot(*v) or 1; u = v / L_; r = w * .46
         if L_ > 14 * s: e0 = Hd[0] - u * 5 * s; n = np.array([-u[1], u[0]]) * r; [(c.move_to(*(e0 - n)), c.line_to(*(e0 + n)), c.set_line_cap(cairo.LINE_CAP_ROUND), c.set_source_rgba(*cc[:3], 1), c.set_line_width(ww), c.stroke()) for ww, cc in ((12 * s + 2 * OW * s, INK), (12 * s, shade(col_, .86)))]
+        J['got_' + q] = tuple(Hd[0]); J['dir_' + q] = u
+        if J.get('nohands') is True or J.get('nohands') == q or (J.get('after') and kd == 'pinch' and q == 'n') or (J.get('phone') and q == 'n'): return
         held_ = q == 'n' and prop is not None and getattr(prop, 'under', False)
         if held_: prop(c, Hd[0], u, s * Hd[1], t); kd = 'fist'
         hd = 1 if side[q] * cs < .001 or abs(sn_) > .5 and sg > 0 else -1; k2 = shade(skin, .88) if back and Hd[2] < 0 else skin; el = Hd[0] - u * 40 * s; big = s * 1.18 * Hd[1] * J['z' + q]
@@ -141,9 +158,11 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
         else: hand11(c, tuple(Hd[0]), tuple(el), sg if ac < .85 else -side[q], big, 'relax' if kd == 'pocket' else kd, k2)
         if q == 'n' and prop and not held_: prop(c, Hd[0], u, s * Hd[1], t)
     def leg(q):
-        l = side[q]; H_, Kn, An = P(J['hip'], l * 19), P(J['k' + q], l * 23), P(J['a' + q], l * 20); f = 1.0 if q == 'n' or ac > .7 else .8; up_ = clamp((p.ground - 12 * s0 - J['a' + q][1]) / s0 / 90)
+        l = side[q]; H_, Kn, An = P(J['hip'], l * 19), P(J['k' + q], l * 23), P(J['a' + q], l * 20)
+        if 'foot3' in J: An = pr(*J['foot3'][q]); o_ = 1 if An[0][0] >= H_[0][0] else -1; Kn = (_joint2(H_[0], An[0], THIGH * s * .88, SHIN * s * .92, o_ * 1.6, -.25), 1.0, 0.0)
+        f = 1.0 if q == 'n' or ac > .7 else .8; up_ = clamp((p.ground - 12 * s0 - J['a' + q][1]) / s0 / 90)
         _chain(c, [(H_[0], 48 * s * b), (Kn[0], 38 * s * b * Kn[1]), (An[0], 27 * s * b * An[1])], shade(trou, f), s); r = An[1] * s; x, y = An[0]
-        if ac > .8: engine12._shoe_front(c, x, y, r, shoe, up_, False, back, l)
+        if ac > .8: engine12._shoe_front(c, x, y, r, shoe, max(up_, .62) if 'foot3' in J else up_, False, back, l)
         else:
             k = lerp(1.0, .62, ac / .8); c.save(); c.translate(x, y); c.rotate(sg * J['t' + q] * abs(sn_)); c.translate(sg * 8 * r * abs(sn_), 5 * r + (3 * r if cs > 0 else -2 * r) * ac); c.scale(sg * k, 1); c.move_to(-20 * r, -12 * r); c.curve_to(8 * r, -20 * r, 36 * r, -10 * r, 42 * r, 1 * r); c.curve_to(44 * r, 7 * r, 40 * r, 8 * r, 36 * r, 8 * r); c.line_to(-22 * r, 8 * r); c.close_path(); c.restore(); ink_fill(c, shade(shoe, f * 1.1), OW * s)
     Z = {q: limb(q)[2][2] for q in 'nf'}; front = [q for q in 'nf' if (Z[q] > 26 if ac > .5 else q == 'n' or Z[q] > 60)]
@@ -184,6 +203,11 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
         head_yaw(c, p, J, t, yaw, P(J['head']), s)
     if part in ('all', 'arm'):
         for q in sorted(front, key=lambda q: Z[q]): arm(q)
+    if J.get('paper') and not back: paper3(c, J, pr, side, s, skin, t, cs)
+    return pr
+def _joint2(a, b, l1, l2, out, down):
+    """elbow or knee in the picture: of the two possible places the one that lies further out / further down."""
+    c1, _ = ik2(tuple(a), tuple(b), l1, l2, 1); c2, _ = ik2(tuple(a), tuple(b), l1, l2, -1); f = lambda p: out * p[0] + down * p[1]; return np.array(c1 if f(c1) >= f(c2) else c2)
 def head_yaw(c, p, J, t, yaw, hd, s):
     spec = CAST3[p.who]; a = abs(yaw) % 360; a = 360 - a if a > 180 else a; dd = 1 if math.sin(math.radians(yaw)) >= 0 else -1; F = J['face']; bare = 'hat' in J or p.hat_at == (-9, 0, 0, 0); sp = {**spec, 'hat': 'none', 'hairstyle': 'short'} if bare else spec
     ex = dict(J['ex']) if 'ex' in J else dict(lid=F['lid'], brow=F['brow'], furrow=F['furrow'], sad=F['sad'], wide=F['wide'], look=J['look'], blink_ph=p.seed, mouth='flat', curve=-.5, hatshadow=.6 if sp['hat'] == 'fedora' else 0); hs = s * lerp(1, hd[1], .8); view = 'front' if a < 24 else ('side' if a < 122 else 'back'); ang = J['head_ang'] * abs(math.sin(math.radians(yaw))) * (1 if view != 'front' else 0); hp = tuple(hd[0])
@@ -195,12 +219,63 @@ def head_yaw(c, p, J, t, yaw, hd, s):
     elif not bare: c.save(); c.translate(*hp); c.rotate(dd * ang); c.new_path(); c.move_to(-57 * hs, -18 * hs); c.curve_to(-60 * hs, 26 * hs, -46 * hs, 44 * hs, -30 * hs, 48 * hs); c.line_to(0, 42 * hs); c.line_to(30 * hs, 48 * hs); c.curve_to(46 * hs, 44 * hs, 60 * hs, 26 * hs, 57 * hs, -18 * hs); c.close_path(); fill(c, hexc(spec['hair'])); c.restore()
     if bare: (_hair(c, Q, dd, hs, spec) if view == 'side' else _hair_front(c, Q, hs, spec, view == 'back'))
 PROPS13 = {}
+# ================================================================== a sheet of paper, held the way people hold one
+def _finger(c, a, b, w, s, col):
+    for g_, cc in ((2.6, INK), (0, col)): c.move_to(*a); c.line_to(*b); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_width((w + 2 * g_) * s); c.set_source_rgba(*cc[:3], 1); c.stroke()
+def paper_grips(o):
+    """where the two hands are for a sheet described by o: dict(f, h, open 0..1, tilt, w, H, one=None|'n'|'f')."""
+    f, h, w = o['f'], o['h'], o.get('w', 88); y = h + 34; dx = o.get('l', 0); return {'n': (f + 6, dx + w / 2 + 5, y), 'f': (f + 6, dx - w / 2 - 5, y)}
+def paper3(c, J, pr, side, s, skin, t, cs):
+    """the sheet as a curved surface in space. From the reader's side you see writing and thumbs, from the other side the blank back and the fingers."""
+    o = J['paper']; f0, h0, w, HH, op, l0 = o['f'], o['h'], o.get('w', 88), o.get('H', 116), o.get('open', 1.0), o.get('l', 0); tilt = o.get('tilt', 30); trem = 1.2 * math.sin(t * 2.3) + .7 * math.sin(t * 5.1); one = o.get('one'); sgn = side['n']; roll = o.get('roll', 0.0)
+    def q(u, v):                                           # u -1..1 across, v 0..1 up
+        bow = (1 - u * u) * 11 * op; top = (v - .5) * tilt; y = HH * (v if v < .5 else .5 + (v - .5) * lerp(-.86, 1, op)); return pr(f0 + bow + (top if v < .5 or op > .5 else -4) + trem * v, l0 + sgn * u * w / 2 + roll * y * .35, h0 + y + roll * u * 14 - 5 * abs(u) ** 3 * v)[0]
+    hand = lambda q_: pr(*J['grip3'][q_]); seen_back = cs > .12; hands = [k for k in 'fn' if one in (None, k)]
+    for k in hands:                                        # palms go behind the edge first
+        H_ = hand(k); u_ = 1 if k == 'n' else -1; e = q(u_, .30); v = e - H_[0]; m = H_[0] + v * .35; c.save(); c.translate(*m); c.rotate(math.atan2(v[1], v[0])); c.scale(s * H_[1], s * H_[1]); c.move_to(-17, -11); c.curve_to(-6, -17, 11, -17, 15, -9); c.curve_to(17, 0, 16, 10, 11, 15); c.curve_to(0, 18, -12, 14, -17, 10); c.close_path(); ink_fill(c, skin if seen_back else shade(skin, .92), 3.2); c.restore()
+    N = 9; edge = [q(-1 + 2 * i / N, 0) for i in range(N + 1)] + [q(1, j / 8) for j in range(1, 9)] + [q(1 - 2 * i / N, 1) for i in range(1, N + 1)] + [q(-1, 1 - j / 8) for j in range(1, 8)]
+    poly(c, [tuple(e) for e in edge]); col = hexc('e6dabb') if seen_back else hexc('f0e7cf'); ink_fill(c, col, 2.8 * s); c.save(); poly(c, [tuple(e) for e in edge]); c.clip()
+    a, b = q(-1, .5), q(1, .5); c.move_to(*a); c.line_to(*b); c.set_source_rgba(.45, .38, .26, .55); c.set_line_width(1.7 * s); c.stroke()                                    # the fold
+    g0, g1 = q(-1, .3), q(1, .3); G_ = cairo.LinearGradient(*g0, *g1); [G_.add_color_stop_rgba(z_, .25, .18, .10, k_) for z_, k_ in ((0, .20), (.35, .02), (.62, .0), (1, .16))]; c.set_source(G_); c.paint()
+    r = random.Random(o.get('seed', 4))
+    for i in range(9):                                     # handwriting; from behind only its ghost shines through
+        v = .90 - i * .088
+        if op < .6 and v > .5: continue
+        x1 = .80 - r.uniform(0, .22) - (.75 if i == 8 else 0); pts = [q((-.80 + (x1 + .80) * k / 14) * (-1 if seen_back else 1) * (sgn if not seen_back else sgn), v + .012 * math.sin(k * 2.4 + i)) for k in range(15)]; c.move_to(*pts[0]); [c.line_to(*p_) for p_ in pts[1:]]
+    c.set_source_rgba(.16, .15, .28, .16 if seen_back else .78); c.set_line_width(1.5 * s); c.stroke(); c.restore()
+    for k in hands:
+        u_ = 1 if k == 'n' else -1; sc = hand(k)[1]
+        if seen_back:
+            for i, (v, L) in enumerate(((.405, .23), (.325, .29), (.245, .28), (.17, .21))): _finger(c, q(u_ * 1.05, v), q(u_ * (1 - L * 2 * 88 / w * .8), v + .012), 9.6 - .7 * (i == 3), s * sc, skin if i < 3 else shade(skin, .95))
+        else: _finger(c, q(u_ * 1.06, .20), q(u_ * .70, .30), 12.5, s * sc, skin); tip = q(u_ * .72, .295); ell(c, *tip, 3.2 * s, 2.6 * s); fill(c, tuple(min(1, x_ * 1.07) for x_ in skin[:3]) + (1,))
+def folded_letter(c, x, y, sg, s, t, skin, k=1.0):
+    """a folded letter between thumb and finger."""
+    c.save(); c.translate(x, y); c.rotate(sg * (-.14 + .03 * math.sin(t * 2.1))); c.scale(sg * s, s); _finger(c, (-2, 6), (22, 7), 10, 1, shade(skin, .9)); poly(c, [(4, -26), (82, -31), (85, 17), (7, 23)]); ink_fill(c, hexc('e9dfc4'), 2.8); c.move_to(5, -3); c.line_to(84, -8); c.set_source_rgba(.45, .38, .26, .5); c.set_line_width(1.6); c.stroke()
+    [(c.move_to(20, -16 + 7 * i), c.line_to(64 - 9 * i, -19 + 7 * i)) for i in range(2)]; c.set_source_rgba(.16, .15, .28, .7); c.set_line_width(1.8); c.stroke(); _finger(c, (-6, -4), (20, -7), 11.5, 1, skin); c.restore()
+def lip_cigarette(c, J, pr_head, sg, s, t, ang=0.0, lit=1.0):
+    """in the corner of the mouth."""
+    hx, hy = pr_head; x, y = hx + sg * 17 * s, hy + 47 * s; c.save(); c.translate(x, y); c.rotate(sg * (.16 + ang)); c.scale(sg * s, s); c.rectangle(-3, -2.8, 33, 5.6); ink_fill(c, hexc('f0eadc'), 1.8); c.rectangle(-3, -2.8, 9, 5.6); fill(c, hexc('c89a5a'))
+    if lit > 0: ell(c, 31, 0, 3.6, 3.4); fill(c, (1, .42 + .3 * lit, .15, 1))
+    c.restore(); return x + sg * 31 * s, y + 5 * s
+def lighter(c, x, y, sg, s, t, flame=1.0):
+    c.save(); c.translate(x, y); c.scale(s, s); rrect(c, -8, -14, 16, 26, 3); ink_fill(c, hexc('b9bfcc'), 2.6); c.rectangle(-8, -17, 16, 4); ink_fill(c, hexc('7d8392'), 2)
+    c.save(); c.translate(-sg * 9, -15); c.rotate(-sg * 1.9); c.rectangle(-1, -12, 15, 12); ink_fill(c, hexc('a4aab8'), 2.2); c.restore()
+    if flame > .02: k = flame * (1 + .10 * math.sin(t * 31)); w = 2.2 * math.sin(t * 17); [(c.move_to(0, -17), c.curve_to(-9 * z, -24, -5 * z + w, -34 * k * z - 8, w, -(17 + 30 * k * z)), c.curve_to(6 * z + w, -34 * k * z - 8, 9 * z, -24, 0, -17), c.close_path(), fill(c, col)) for z, col in ((1, hexc('ff9a3a')), (.62, hexc('fff0b8')))]
+    c.restore()
+    if flame > .02: bloom(c, x, y - 32 * s, 120 * s, (1, .72, .36), .55 * flame)
+def receiver(c, ear, mouth, s):
+    """a bakelite receiver from the ear to the corner of the mouth."""
+    e, m = np.array(ear), np.array(mouth); v = m - e; n = np.array([v[1], -v[0]]) / (np.hypot(*v) or 1); n = n if n[0] * (e[0] - m[0]) > 0 else -n; k = (e + m) / 2 + n * 26 * s
+    for w, cc in ((17, INK), (11, hexc('26262e'))): c.move_to(*(e + n * 7 * s)); c.curve_to(*k, *k, *(m + n * 7 * s)); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_width(w * s); c.set_source_rgba(*cc[:3], 1); c.stroke()
+    a = math.atan2(v[1], v[0])
+    for q in (e, m): c.save(); c.translate(*q); c.rotate(a); rrect(c, -13 * s, -9 * s, 26 * s, 18 * s, 7 * s); ink_fill(c, hexc('2c2c36'), 3 * s); c.restore()
+    c.move_to(*(e + n * 11 * s)); c.curve_to(*(k + n * 3 * s), *(k + n * 3 * s), *(m + n * 11 * s)); c.set_source_rgba(1, 1, 1, .22); c.set_line_width(2 * s); c.stroke()
 # ================================================================== things people use. draw(c, x, y, angle, scale, t)
 def _bodyprop(f, off=16, turn=0.0):
     def side(c, J, d, s, t): v = J['hn'] - J['en']; u = v / (np.hypot(*v) or 1); q = J['hn'] + u * off * s; f(c, q[0], q[1], d, s, t, math.atan2(u[1], u[0] * d))
     return side
 def glass(c, x, y, d, s, t, a=0, full=.45):
-    c.save(); c.translate(x, y); c.scale(s, s); c.move_to(-13, -22); c.line_to(13, -22); c.line_to(10.5, 16); c.line_to(-10.5, 16); c.close_path(); c.set_source_rgba(.85, .92, 1, .30); c.fill_preserve(); c.set_source_rgba(*INK); c.set_line_width(2.6); c.stroke(); k = 14 - 34 * full; w = 11.6; c.move_to(-w, k + math.sin(t * 5) * .8); c.line_to(w, k - math.sin(t * 5) * .8); c.line_to(10, 13.5); c.line_to(-10, 13.5); c.close_path(); fill(c, hexc('b8742a')); c.rectangle(-8.5, -18, 3, 30); fill(c, (1, 1, 1, .5)); c.restore()
+    c.save(); c.translate(x, y - 15 * s); c.scale(s * 1.22, s * 1.22); c.move_to(-13, -22); c.line_to(13, -22); c.line_to(10.5, 16); c.line_to(-10.5, 16); c.close_path(); c.set_source_rgba(.85, .92, 1, .30); c.fill_preserve(); c.set_source_rgba(*INK); c.set_line_width(2.6); c.stroke(); k = 14 - 34 * full; w = 11.6; c.move_to(-w, k + math.sin(t * 5) * .8); c.line_to(w, k - math.sin(t * 5) * .8); c.line_to(10, 13.5); c.line_to(-10, 13.5); c.close_path(); fill(c, hexc('b8742a')); c.rectangle(-8.5, -18, 3, 30); fill(c, (1, 1, 1, .5)); c.restore()
 def wisp(c, x, y, t, s=1.0, d=1, k=1.0):
     """a thread of smoke that rises, bends and fades."""
     for off, w in ((0, 4.2), (1.7, 2.6)):
@@ -216,6 +291,7 @@ for _n, _f, _o in (('glass', glass, 15), ('cig', cigarette, 26), ('letter', lett
 def front_prop(f, off=14, under=False):
     g = lambda c, h, u, s, t: f(c, h[0] + u[0] * off * s, h[1] + u[1] * off * s, 1, s, t)
     g.under = under; return g
+FRONT_PROPS = {'glass': front_prop(glass, 18, True)}
 GRIPPED = {'glass': (glass, 14), 'handset': (handset, 8)}      # drawn first, so that the closed hand is round them
 
 # ================================================================== weather and light
@@ -297,3 +373,20 @@ def car_front(c, x, ground, s=1.0, t=0.0, roll=0.0, steer=0.0, col='23262e', peo
     for q in (-1, 1):
         if lamps > .1: bloom(c, x + q * 112 * s, ground - 134 * s, 210 * s * lamps, (1, .93, .7), .5 * lamps)
 from engine12 import _chain, _spline, _face_over, _hair, _hair_front
+
+# ================================================================== a ladder, seen from behind the climber
+def ladder(c, x, y0, y1, s=1.0, gap=62, rung=70, off=0.0, col='2a2c36'):
+    """rungs are at y = y1 - off - k * rung (picture units)."""
+    r = rung * s; k = 0
+    while y1 - off - k * r > y0 - r:
+        y = y1 - off - k * r; k += 1
+        if y > y1 + r: continue
+        c.rectangle(x - gap * s, y - 6 * s, 2 * gap * s, 12 * s); ink_fill(c, hexc(col), 3 * s); c.move_to(x - gap * s, y - 3 * s); c.line_to(x + gap * s, y - 3 * s); c.set_source_rgba(.6, .68, .84, .5); c.set_line_width(2 * s); c.stroke()
+    for q in (-1, 1): c.rectangle(x + q * gap * s - 7 * s, y0, 14 * s, y1 - y0); ink_fill(c, hexc(col), 3.4 * s); c.move_to(x + q * gap * s - 3 * s, y0); c.line_to(x + q * gap * s - 3 * s, y1); c.set_source_rgba(.6, .68, .84, .35); c.set_line_width(2 * s); c.stroke()
+def climber(c, p, J0, t, L, x, ground, s=None, rung=70, yaw=180, reach=548):
+    """L = how high the climber has got (body units). One hand and the opposite foot travel together; the weight hangs from the others, so the
+    hips swing under the holding hand and the back stretches and closes with every pull."""
+    r2 = 2 * rung; u = L / r2; F = lambda v: math.floor(v) + ease_io(clamp((v % 1 - .40) / .60)); moving = lambda v: math.sin(math.pi * clamp((v % 1 - .40) / .60)); s = s or p.s; ph = u * math.tau; sw = 15 * math.sin(ph + 1.9); pull = .5 + .5 * math.cos(2 * ph + .6)
+    J = dict(J0); hn = r2 * F(u) - L + reach + rung * .5; hf = r2 * F(u + .5) - rung - L + reach + rung * .5; fn = r2 * F(u + .5) - rung - L + 44; ff = r2 * F(u) - L + 44; J['elbow_down'] = .35
+    J['grip3'] = {'n': (44 - 18 * moving(u), 47 + 9 * moving(u), hn), 'f': (44 - 18 * moving(u + .5), -47 - 9 * moving(u + .5), hf)}; J['foot3'] = {'n': (30 - 26 * moving(u + .5), 27 + 8 * moving(u + .5), fn), 'f': (30 - 26 * moving(u), -27 - 8 * moving(u), ff)}; J['hands'] = ('fist', 'fist'); J['tw'] = .85 * math.sin(ph + 1.9)
+    c.save(); c.translate(x + sw * s * .55, ground + 7 * pull * s); c.rotate(.045 * math.sin(ph + 1.9)); c.translate(-sw * s * .55, 0); draw_yaw(c, p, J, t, yaw, 0, 0, s=s, eye=330); c.restore()
