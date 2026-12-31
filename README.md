@@ -14,7 +14,13 @@ It produces *The Sovereign Case*, a 1945 London detective series on the [Jake Ma
 - **Automatic camera**: wide, two-shot, close-up and reaction shots, with slow push-ins on serious lines.
 - **Rigged characters**: forward kinematics plus two-bone IK, planted walk cycles, jointed hands.
 - **Look**: ink outlines, light maps, rim light, cast shadows, fog, rain, film grain.
-- **Fight choreography**: attacks and defences defined as timed beats.
+- **Physical action**: struggles, tackles, falls, chases. Poses are goals that springs pull the body towards, so weight arrives late and overshoots; feet step when balance is lost, hands grip real points on the other body, and coat, scarf and hat lag behind. Punches chain from hip to shoulder to fist and land on their target; runners have a real flight phase; the same body can be filmed from the side, the front or behind. With motion blur, slow motion and a hand-held camera.
+
+![A fist fight: a duck, a body blow and an uppercut in slow motion](docs/fight.gif)
+
+![A chase through a dark street that ends in a tackle](docs/action.gif)
+
+![A revolver aimed and fired straight at the camera](docs/gun.gif)
 
 ## Quick start
 
@@ -55,6 +61,19 @@ stage9.save_video(st, 'scene.mp4')
 
 The full example is in [`examples/mini_episode`](examples/mini_episode). `make_voices.py` there speaks a new script with the open Kokoro TTS model.
 
+## Writing an action scene
+
+```python
+from engine12 import *
+jake  = Puppet('jake',  960, -1, pose='wary')
+bobby = Puppet('bobby', 700,  1, pose='wary')
+bobby.pose(.3, 'drive').move(.3, 1.4, 980, 'in').hold('n', .3, 2.4, lapel('jake'))   # grabs his coat and pushes
+jake.pose(.35, 'driven').move(.35, 1.4, 1190, 'in').jolt(.35, vx=-200, head=7)        # gives way, head snaps
+World(jake, bobby, dur=3)                                                             # simulate both together
+```
+
+[`examples/action`](examples/action) is a complete chase: `python examples/action/scene.py video`.
+
 ## How the code is organised
 
 The engine grew version by version while the series was being made. Each module builds on the one before it.
@@ -67,7 +86,9 @@ The engine grew version by version while the series was being made. Each module 
 | `engine7.py`, `engine8.py` | inverse kinematics, gripped props, pose blending |
 | `engine9.py` | faster compositing, emotions, listener reactions |
 | `engine10.py`, `engine11.py` | gesture planning, wrists, jointed fingers |
-| `fight8.py` | fight choreography |
+| `engine12.py` | simulated bodies for action, motion blur, action camera, slow motion |
+| `sfxlib.py` | layered sound effects for shots, punches, falls and breaking wood |
+| `fight8.py` | the earlier, pose-based fight system |
 | `stage9.py` | the scene system that ties it together |
 
 ## Tests
@@ -76,7 +97,7 @@ The engine grew version by version while the series was being made. Each module 
 python -m unittest discover -s tests -v
 ```
 
-21 tests check, among other things, that joints never jump between frames, feet stay planted and the fast compositing matches the original.
+33 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
 
 ## Credits
 
