@@ -39,6 +39,12 @@ ACT = {
     'prone':    _p(h=34, hx=20, ta=1.44, bd=-.24, hd=.96, hn=(120, -30), hf=(150, 0), fn=(-214, 0), ff=(-196, 0), free=True),
     'kneelpin': _p(h=112, hx=0, ta=.74, bd=.36, hd=.62, hn=(70, -150), hf=(110, -150), fn=(-122, 0), ff=(56, 0)),
     'vault':    _p(h=236, hx=0, ta=.62, bd=.36, hd=.24, hn=(76, -168), hf=(-84, 24), fn=(-92, 92), ff=(96, 96), free=True),
+    'climb':    _p(h=212, hx=-10, ta=.10, bd=.10, hd=-.22, hn=(60, 120), hf=(60, 60), fn=(40, 60), ff=(40, 0), free=True),
+    'chamber':  _p(h=236, hx=-26, ta=-.14, bd=.34, hd=.14, hn=(40, -60), hf=(66, -44), fn=(96, 118), ff=(6, 0), free=True),
+    'kick':     _p(h=232, hx=-6, ta=-.38, bd=.22, hd=.16, hn=(-20, -90), hf=(60, -60), fn=(238, 170), ff=(-6, 0), free=True),
+    'held':     _p(h=226, hx=-14, ta=-.14, bd=-.06, hd=.06, hn=(20, -40), hf=(50, -30), fn=(-20, 0), ff=(44, 0)),
+    'grabback': _p(h=212, hx=22, ta=.18, bd=.10, hd=.10, hn=(96, -20), hf=(110, 0), fn=(-86, 0), ff=(58, 0)),
+    'drivecar': _p(h=120, hx=0, ta=.05, bd=.05, hd=.02, hn=(120, -30), hf=(126, -26), fn=(70, 0), ff=(90, 0), free=True),
     'aim':      _p(h=232, hx=-4, ta=.04, bd=.06, hd=.02, tw=.55, hn=(186, 6), hf=(40, -120), fn=(-60, 0), ff=(56, 0)),
 }
 ACT.update({
@@ -90,7 +96,7 @@ class Puppet:
         spec = CAST3[who]; self.who, self.s, self.b, self.ground, self.seed = who, s * spec.get('height', 1.0), spec.get('build', 1.0), ground, seed
         self.poses = [(-9.0, ACT[pose], 2.2, .8)]; self.roots = [(-9.0, x)]; self.turns = [(-9.0, d)]; self.faces = [(-9.0, face)]
         self.holds, self.runs, self.jumps, self.strains, self.kicks = [], [], [], [], []; self.hat_at = None if hat else (-9, 0, 0, 0); self.log = []
-        self.paths, self.glances, self.props, self.shots = [], [], [], []; self.fists = [(-9.0, ('relax', 'relax'))]; self.looks = [(-9.0, (d * .5, 0))]
+        self.rise = self.tread = None; self.lifts, self.feetfn = [], []; self.paths, self.glances, self.props, self.shots = [], [], [], []; self.fists = [(-9.0, ('relax', 'relax'))]; self.looks = [(-9.0, (d * .5, 0))]
     # ---- script
     def pose(self, t, p, f=2.6, z=.62, **over):
         q = dict(ACT[p]) if isinstance(p, str) else dict(p); q.update(over); self.poses.append((t, q, f, z)); return self
@@ -105,6 +111,18 @@ class Puppet:
     def strain(self, t0, t1, k=1.0): self.strains.append((t0, t1, k)); return self
     def jolt(self, t, vx=0, vy=0, lean=0, head=0): self.kicks.append([t, vx, vy, lean, head, False]); return self      # a blow: velocity, not a pose
     def path(self, side, t0, t1, fn, target=None, hit=None): self.paths.append([side, t0, t1, fn, target, hit, None]); return self      # fn(time) -> x, y, arm length, hand size
+    def stairs(self, x0, dx, dy, n):
+        """n steps that start at x0, each dx wide (sign = direction) and dy high. The body climbs smoothly, every foot lands on a tread."""
+        k = lambda x: clamp((x - x0) / dx, 0, n); self.rise = lambda x: k(x) * dy; self.tread = lambda x: math.ceil(k(x) - .12) * dy if (x - x0) / dx < n else n * dy; return self
+    def climb(self, t0, t1, wall, h0, h1, rung=78):
+        """hand over hand up a ladder on a wall at x = wall, from height h0 to h1."""
+        self.lifts.append((t0, t1, h0, h1)); L = lambda t: lerp(h0, h1, seg(t, t0, t1)); f = lambda u: math.floor(u) + ease_io(clamp((u % 1 - .45) / .55)); g = self.ground; r2 = 2 * rung; S_ = self.s
+        self.pose(t0 - .1, 'climb', 4, .8); self.hold('n', t0, t1 + .15, lambda W_: (wall, g - (r2 * f(L(W_['t']) / r2) + 6.35 * rung) * S_ - 0)); self.hold('f', t0, t1 + .15, lambda W_: (wall, g - (r2 * f(L(W_['t']) / r2 + .5) - rung + 6.35 * rung) * S_))
+        self.feetfn.append((t0, t1 + .1, lambda q, t: np.array([wall - self._last(self.turns, t)[1] * 26 * S_, (r2 * f(L(t) / r2 + (.5 if q == 'n' else 0)) - (rung if q == 'n' else 0) + .35 * rung) * S_]))); return self
+    def lift(self, t0, t1, a, b): self.lifts.append((t0, t1, a, b)); return self
+    def kick(self, t, target=None):
+        """a front kick: knee up first, then the heel drives through."""
+        self.pose(t - .26, 'chamber', 5.4, .75).pose(t - .07, 'kick', 8.5, .7).pose(t + .16, 'chamber', 5, .8).pose(t + .34, 'ready', 3.2, .8); return self
     def glance(self, t0, t1): self.glances.append((t0, t1)); return self                       # looks back over the shoulder without breaking stride
     def carry(self, t0, t1, prop): self.props.append((t0, t1, prop)); return self
     def fire(self, *ts): self.shots += ts; return self
@@ -164,14 +182,14 @@ class Puppet:
         hd = float(K['hd'].step(np.array([p['hd'] + st * (.03 * tr[2] - .05 * sway)]), f * .78, z * .74)[0])                   # the head arrives last
         hn = K['n'].step(np.array(p['hn'], float) + st * 5 * np.array([tr[3], tr[4]]), f * 1.25, z); hf = K['f'].step(np.array(p['hf'], float) + st * 5 * np.array([tr[4], tr[0]]), f * 1.15, z)
         jy = max([4 * hh * u * (1 - u) for a, b, hh in self.jumps for u in [seg(t, a, b)] if a < t < b], default=0.0)
-        h = max(h, 22.0)
+        jy += next((lerp(a_, b_, seg(t, t0_, t1_)) for t0_, t1_, a_, b_ in reversed(self.lifts) if t >= t0_), 0.0); h = max(h, 22.0)
         if h < 23: K['h'].v *= -.22 if K['h'].v[0] < 0 else 1
-        g = self.ground; hip = np.array([x + flip * hx * s + self.gap, g - (h + jy) * s])
+        rs = self.rise(x) if self.rise else 0.0; g = self.ground - rs; hip = np.array([x + flip * hx * s + self.gap, g - (h + jy) * s])
         # ---- feet: planted until the body has left them behind, then a quick step
         other = {'n': 'f', 'f': 'n'}
         for q in 'nf':
-            F = self.foot[q]; want = np.array([x + flip * p['f' + q][0] * s, (p['f' + q][1] + jy) * s])
-            if run or p['free'] or jy > 2:
+            F = self.foot[q]; want = np.array([x + flip * p['f' + q][0] * s, (p['f' + q][1] + jy) * s]); want[1] += (self.tread(want[0]) - rs) if self.tread else 0; ff_ = next((o for o in self.feetfn if o[0] <= t < o[1]), None); want = ff_[2](q, t) if ff_ else want
+            if run or p['free'] or jy > 2 or ff_:
                 F['a'] = None; rate = 1 - math.exp(-dt * (lerp(14, 900, clamp((t - run[0]) / .16) ** 2) if run else 6.5 * f)); F['p'] = F['p'] + (want - F['p']) * rate; continue
             if F['a'] is None:
                 if F['p'][1] > .5: F['p'][1] = max(0, F['p'][1] - 900 * s * dt)
@@ -290,7 +308,7 @@ class World:
     def sim(self):
         for q in self.p.values(): q.start()
         for i in range(int(self.dur * HZ) + 2):
-            for q in self.p.values(): q.step(i / HZ, {k: v.w for k, v in self.p.items()})
+            for q in self.p.values(): q.step(i / HZ, {**{k: v.w for k, v in self.p.items()}, 't': i / HZ})
             L = list(self.p.values())
             for q in L: q.push *= .97
             for a in range(len(L)):                        # two heads never share the same space: the bodies give way
@@ -548,7 +566,7 @@ def draw_body(c, p, t, J=None, part='all'):
     boil_seed(t); hk = engine3.ARM_HOOK.get('hand', 1.0) * 1.06
     if part != 'arm':
         if 'hat' in J and p.hat_at[0] > -5: _hat(c, p.who, J['hat'], s)
-        limb10(c, tup(J['sf']), tup(J['ef']), tup(J['hf']), lw * .95, shade(coat, .72), s, d, False); hand11(c, tup(J['hf']), tup(J['ef']), d, s * hk * J['zf'], J['hands'][1], shade(skin, .75))
+        limb10(c, tup(J['sf']), tup(J['ef']), tup(J['hf']), lw * .95, shade(coat, .72), s, d, False); hand11(c, tup(J['hf']), tup(J.get('wf', J['ef'])), d, s * hk * J['zf'], J['hands'][1], shade(skin, .75))
         clen = min(spec.get('coatlen', 1.25), 1.3)
         for q, f in (('f', .72), ('n', 1.0)):
             _tapered(c, J['hip'] + np.array([(8 if q == 'f' else -8) * d * s, 0]), J['k' + q], J['a' + q], 46 * s * b, 34 * s * b, 27 * s * b, shade(trou, f), s)
@@ -576,6 +594,7 @@ def draw_body(c, p, t, J=None, part='all'):
             ell(c, J['neck'][0] + d * 3 * s, J['neck'][1] + 2 * s, 28 * s, 13 * s, d * J['pa'] * .8); ink_fill(c, sc, OW * s * .8)
         F = J['face']; sp = {**spec, 'hat': 'none', 'hairstyle': 'short'} if 'hat' in J or p.hat_at == (-9, 0, 0, 0) else spec
         ex = dict(lid=F['lid'], brow=F['brow'], furrow=F['furrow'], sad=F['sad'], wide=F['wide'], tilt=J['head_ang'] * .4, look=J['look'], blink_ph=p.seed, mouth='flat', curve=-.5, hatshadow=.6 if sp['hat'] == 'fedora' else 0)
+        if 'ex' in J: ex = {**J['ex'], 'tilt': J['ex'].get('tilt', 0) + J['head_ang'] * .4}
         Q, hd_ = J, d
         if J['back']: hd_ = -d; Q = {**J, 'head_ang': -J['head_ang'] * .5}; ex['tilt'] = Q['head_ang'] * .4; ex['look'] = (hd_ * .7, 0)
         toon_head(c, dict(head=tup(Q['head']), head_ang=Q['head_ang']), hd_, s, sp, ex, t); _face_over(c, Q, hd_, s, spec, F)
@@ -583,7 +602,8 @@ def draw_body(c, p, t, J=None, part='all'):
     if part != 'body':
         engine3.PROP_HOOK['skin'] = skin; limb10(c, tup(J['sn']), tup(J['en']), tup(J['hn']), lw, coat, s, d, True)
         if J['prop']: held(c, J, d, s)
-        hand11(c, tup(J['hn']), tup(J['en']), d, s * hk * J['zn'], 'fist' if J['prop'] else J['hands'][0], skin)
+        if J.get('nohand'): return J
+        hand11(c, tup(J['hn']), tup(J.get('wn', J['en'])), d, s * hk * J['zn'], 'fist' if J['prop'] else J['hands'][0], skin)
     return J
 
 def bodies(c, ps, t, cam=None, blur=True, rim=None, shadow=None, shutter=.34, fps=30, over=None, warp=1.0):

@@ -13,6 +13,14 @@ It produces *The Sovereign Case*, a 1945 London detective series on the [Jake Ma
 - **Acting**: 14 emotions with smooth transitions, listeners who react, and gestures that land on stressed words. Each character has their own manner.
 - **Automatic camera**: wide, two-shot, close-up and reaction shots, with slow push-ins on serious lines.
 - **Rigged characters**: forward kinematics plus two-bone IK, planted walk cycles, jointed hands.
+- **Any angle**: the same body drawn from the side, front, back and everything between, with over-the-shoulder shots.
+- **Thinking faces**: a breath before speaking, glances away while finding the words, swallowing, small doubts.
+- **Props, weather, cars**: doors, glasses, letters, telephones; rain, wet reflections, lightning, light through a window; stairs, ladders and 1940s saloon cars.
+
+![An over-the-shoulder shot in the detective's office](docs/angles.gif)
+
+![Two cars in the rain](docs/cars.gif)
+
 - **Look**: ink outlines, light maps, rim light, cast shadows, fog, rain, film grain.
 - **Physical action**: struggles, tackles, falls, chases. Poses are goals that springs pull the body towards, so weight arrives late and overshoots; feet step when balance is lost, hands grip real points on the other body, and coat, scarf and hat lag behind. Punches chain from hip to shoulder to fist and land on their target; runners have a real flight phase; the same body can be filmed from the side, the front or behind. With motion blur, slow motion and a hand-held camera.
 
@@ -87,6 +95,7 @@ The engine grew version by version while the series was being made. Each module 
 | `engine9.py` | faster compositing, emotions, listener reactions |
 | `engine10.py`, `engine11.py` | gesture planning, wrists, jointed fingers |
 | `engine12.py` | simulated bodies for action, motion blur, action camera, slow motion |
+| `engine13.py` | the simulated body in conversations, any camera angle, thinking faces, props, weather, stairs, cars |
 | `sfxlib.py` | layered sound effects for shots, punches, falls and breaking wood |
 | `fight8.py` | the earlier, pose-based fight system |
 | `stage9.py` | the scene system that ties it together |
@@ -97,7 +106,7 @@ The engine grew version by version while the series was being made. Each module 
 python -m unittest discover -s tests -v
 ```
 
-33 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
+39 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
 
 ## Credits
 
