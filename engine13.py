@@ -55,7 +55,7 @@ def toon_figure13(c, who, x, ground, d=1, s=1.0, pose=None, t=0.0, hands=('relax
     if 'fold' in ex and ex['fold'] > .02 or who not in CAST3 or CAST3[who].get('height', 1) < .7: return _old_figure(c, who, x, ground, d, s, pose, t=t, hands=hands, **{k: v for k, v in ex.items() if k != 'yaw'})
     ex = think(who, t, d, dict(ex)); p, J = pose_joints(who, x, ground, d, s, pose or POSES['stand'], t, hands, ex); prop = ex.get('prop'); J['nohand'] = prop in engine3.PROP_HOOK.get('grip', ())
     boil_seed(t); yaw = ex.get('yaw')
-    for k_ in ('paper', 'grip3', 'xy_n', 'xy_f', 'xy_head_n', 'xy_head_f', 'after', 'nohands', 'skiparm'):
+    for k_ in ('paper', 'grip3', 'xy_n', 'xy_f', 'xy_head_n', 'xy_head_f', 'after', 'nohands', 'skiparm', 'rest3', 'elbow3'):
         if k_ in ex: J[k_] = ex[k_]; J['ex'].pop(k_, None)
     if CAPTURE['on']: CAPTURE['got'][who] = (p, J, prop); return J
     if yaw is not None:
@@ -135,7 +135,13 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
     side = {'n': sg, 'f': -sg}                                                      # the limb that the side view calls near is the one nearer to the lens
     def limb(q):
         S0, E, Hd = limb_(q); g3 = J.get('grip3', {}).get(q); xy = J.get('xy_' + q); L1, L2 = UARM * s * S0[1], FARM * s * S0[1]; out = 1 if S0[0][0] >= sh[0][0] else -1
-        if g3 is not None:                                 # a point in the body's own space: (forward, sideways, height)
+        if g3 is None and J.get('rest3') and not (xy is not None and xy[2] > .99): g3 = _rest3(q)
+        if g3 is not None and (J.get('rest3') or J.get('elbow3')):       # the elbow bends in space: it drops and goes back, it never sticks out
+            hs, y0 = F(J['sh'])[0] + (-30 if side[q] * sn_ > 0 else 14) * abs(sn_) ** 1.5, (p.ground - J['sh'][1]) / s0 - 13; H3 = np.array(g3, float); l0 = side[q] * (w1 - 6); a_, b_ = (hs, y0), (H3[0], H3[2]); L1, L2 = UARM, FARM; flat = abs(H3[1] - l0) * .5
+            c1, h1 = ik2(a_, b_, L1, max(L1 * .6, L2 - flat * .2), 1); c2, _ = ik2(a_, b_, L1, max(L1 * .6, L2 - flat * .2), -1); e2 = min((c1, c2), key=lambda z: z[1] + z[0] * .55); E_ = pr(e2[0], lerp(l0, H3[1], .30) + side[q] * 7, e2[1]); H_ = pr(h1[0], H3[1], h1[1]); r3 = (S0, E_, H_)
+            if xy is None or xy[2] <= .01: return r3
+            S0, E, Hd = r3; L1, L2 = UARM * s * S0[1], FARM * s * S0[1]
+        elif g3 is not None:                               # a point in the body's own space: (forward, sideways, height)
             H_ = pr(*g3); return S0, (_joint2(S0[0], H_[0], L1, L2, out, J.get('elbow_down', 1.0)), (S0[1] + H_[1]) / 2, (S0[2] + H_[2]) / 2), H_
         if xy is not None and xy[2] > .01:                 # a point in the picture, or beside the head
             tx, ty, k = xy[:3]
@@ -143,6 +149,10 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
             if len(xy) > 4: L1, L2 = L1 * lerp(1, xy[4], k), L2 * lerp(1, xy[4], k)
             q0 = Hd[0] + (np.array([tx, ty], float) - Hd[0]) * k; el = _joint2(S0[0], q0, L1, L2, xy[3] if len(xy) > 3 else out * .4, 1.0); v = q0 - el; q0 = el + v / (np.hypot(*v) or 1) * min(np.hypot(*v), L2 * 1.12); return S0, (E[0] + (el - E[0]) * min(1, k * 1.5), E[1], E[2]), (q0, Hd[1], max(Hd[2], 40 if not back else -40))
         return S0, E, Hd
+    def _rest3(q):
+        kind = J['rest3']; kind = kind if isinstance(kind, tuple) else (kind,); br = 1.6 * math.sin(t * 1.7 + (q == 'f'))
+        if kind[0] == 'table': f_, h_ = kind[1], kind[2]; return (f_ + (0 if q == 'n' else -16), side[q] * 20, h_ + 13 + br * .4)
+        (hf, hh), (kf, kh) = F(J['hip']), F(J['k' + q]); u = .66 if kind[0] == 'lap' else .90; return (lerp(hf, kf, u) + (4 if q == 'n' else -6), side[q] * (15 if kind[0] == 'lap' else 25), lerp(hh, kh, u) + 40 + br)
     def limb_(q):
         l = side[q]; S_ = J['s' + q]; ds = (J['e' + q] - S_) * d / s0, (J['h' + q] - S_) * d / s0; hs = F(J['sh'])[0] + (-30 if side[q] * sn_ > 0 else 14) * abs(sn_) ** 1.5; y0 = (p.ground - J['sh'][1]) / s0 - 15; e = (hs + ds[0][0], y0 - ds[0][1] * d); h = (hs + ds[1][0], y0 - ds[1][1] * d); fwd = clamp(h[0] / 150)
         return pr(hs + l * J['tw'] * 12, l * (w1 - 6), y0 + 2), pr(e[0], l * lerp(w1 + 14, w1 + 4, fwd), e[1]), pr(h[0], l * lerp(w1 + 4, (w1 - 34) * (1 - lat), fwd), h[1])
@@ -167,10 +177,11 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
         else:
             k = lerp(1.0, .62, ac / .8); c.save(); c.translate(x, y); c.rotate(sg * J['t' + q] * abs(sn_)); c.translate(sg * 8 * r * abs(sn_), 5 * r + (3 * r if cs > 0 else -2 * r) * ac); c.scale(sg * k, 1); c.move_to(-20 * r, -12 * r); c.curve_to(8 * r, -20 * r, 36 * r, -10 * r, 42 * r, 1 * r); c.curve_to(44 * r, 7 * r, 40 * r, 8 * r, 36 * r, 8 * r); c.line_to(-22 * r, 8 * r); c.close_path(); c.restore(); ink_fill(c, shade(shoe, f * 1.1), OW * s)
     Z = {q: limb(q)[2][2] for q in 'nf'}; front = [q for q in 'nf' if (Z[q] > 26 if ac > .5 else q == 'n' or Z[q] > 60)]
-    if back: front = [q for q in 'nf' if Z[q] > 6 or (q == 'n' and abs(sn_) > .3)]
+    mid_ = [q for q in front if q == 'f' and .02 < ac < .74 and not back and (limb(q)[2][0][0] - sh[0][0]) * sg > 26 * s]; front = [q for q in front if q not in mid_]      # the far arm goes behind the chest but over the legs
+    if back: mid_ = []; front = [q for q in 'nf' if Z[q] > 6 or (q == 'n' and abs(sn_) > .3)]
     if part in ('all', 'body'):
         for q in sorted('nf', key=lambda q: Z[q]):
-            if q not in front: arm(q)
+            if q not in front and q not in mid_: arm(q)
         seated = (J['kn'][0] - J['hip'][0]) * d > 70 * s0 and abs(J['kn'][1] - J['hip'][1]) < 60 * s0
         zk = {q: P(J['k' + q], side[q] * 23)[2] for q in 'nf'}; order = sorted('nf', key=lambda q: zk[q])
         for q in order: leg(q)
@@ -181,6 +192,7 @@ def draw_yaw(c, p, J, t, yaw, cx, ground, s=None, D=1500.0, eye=330.0, lat=0.0, 
             if seated: y1 = min(y1, Kn[0][1] + 34 * s)
             o0 = hx + sd * W0; o1 = hx + sd * (W0 + 13 * s) + dx * s + lag * s * .8; m0 = hx + split; m1 = hx + split * 1.1 + dx * s * .7 + lag * s * .7
             c.new_path(); c.move_to(o0, hy - 24 * s); c.curve_to(o0 + sd * 5 * s, hy + 30 * s, o1, y1 - 50 * s, o1, y1); c.curve_to(lerp(o1, m1, .3), y1 + 8 * s, lerp(o1, m1, .7), y1 + 7 * s, m1, y1 - 2 * s); c.line_to(m0 - sd * 3 * s, hy - 24 * s); c.close_path(); ink_fill(c, coat if (sd * -sg > 0) or ac > .85 else shade(coat, .9), OW * s)
+        [arm(q) for q in mid_]
         (mx, my), (sx, sy) = mid[0], sh[0]; Wm = hw(48 * b, 44 * b) * s; Ws = hw(w1, 47 * b) * s; tl = J['tw'] * 9 * s * ac
         T = [np.array(q) for q in ((hx - W0, hy - 18 * s), (mx - Wm, my), (sx - Ws, sy + 15 * s + tl), (sx - Ws * .52, sy - 8 * s), (sx + Ws * .52, sy - 8 * s), (sx + Ws, sy + 15 * s - tl), (mx + Wm, my), (hx + W0, hy - 18 * s))]
         c.new_path(); _spline(c, T); ink_fill(c, coat, OW * s); c.save(); c.new_path(); _spline(c, T); c.clip(); q0 = sx + (8 + 30 * abs(sn_) * 0) * s; c.move_to(q0, sy - 60 * s); c.curve_to(q0 + 16 * s, my, q0 - 6 * s, my + 60 * s, q0 + 4 * s, hy + 20 * s); c.line_to(q0 + 260 * s, hy + 20 * s); c.line_to(q0 + 260 * s, sy - 60 * s); c.close_path(); fill(c, SHADOW)

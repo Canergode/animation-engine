@@ -20,6 +20,12 @@ class Drawing(unittest.TestCase):
         names = E.make_extras(4, 3); s, c = canvas()
         for i, a in enumerate(('wait', 'talk', 'read', 'walk')): E.extra(c, names[i], 300 + 400 * i, 950, 1, .9, .5, a, i)
         self.assertGreater(ink(s), 60000); s, c = canvas(); self.assertTrue(E.corridor(c, 0, 500))
+class Sitting(unittest.TestCase):
+    def test_hands_rest_on_the_legs_and_elbows_hang(self):
+        for yaw in (62, -62, 40):
+            s, c = canvas(); d = 1 if yaw > 0 else -1; J = E.toon_figure13(c, 'jake', 960, 990, d, 1.0, dict(E.POSES['stand'], th_n=1.5, sh_n=-1.45, th_f=1.45, sh_f=-1.4), .5, blink_ph=yaw * .01, yaw=yaw, mindless=True, rest3='lap')
+            for q in 'nf': self.assertLess(abs(J['got_' + q][1] - (J['hip'][1] * .34 + J['k' + q][1] * .66)), 70); self.assertGreater((J['got_' + q][0] - 960) * d, 0)
+    def test_lapels_reach_the_fists(self): a, b = E.grab_collar((900, 500), 1); self.assertLess(a[0], 900); self.assertGreater(a[1], b[1]); s, c = canvas(); E.pulled_lapel(c, (900, 500), a, 1.0, '5e5a4c'); self.assertGreater(ink(s), 1500)
 class Checker(unittest.TestCase):
     def _run(self, xs):
         def frame(t):

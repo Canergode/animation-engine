@@ -120,6 +120,14 @@ def grip_cloth(c, x, y, sg, s, col, k=1.0):
     """folds that run into a fist which has hold of a coat."""
     dk = shade(hexc(col), .55); c.set_line_cap(cairo.LINE_CAP_ROUND)
     for i, (a, L) in enumerate(((.5, 46), (.95, 58), (1.4, 52), (1.95, 40), (-.2, 30))): ca, sa = math.cos(a) * sg, math.sin(a); c.move_to(x + ca * 14 * s, y + sa * 14 * s); c.curve_to(x + ca * 26 * s + 3 * s, y + sa * 24 * s, x + ca * (L - 10) * s, y + sa * (L - 8) * s + 3 * s, x + ca * L * k * s, y + sa * L * k * s); c.set_source_rgba(*dk[:3], .75 * k); c.set_line_width((2.8 - .3 * i) * s); c.stroke()
+def pulled_lapel(c, neck, fist, s, col, k=1.0, low=96):
+    """the front of a coat drawn tight between the neck and the fist that holds it. Draw it before the hand: the fingers close over its end."""
+    n, q = np.array(neck, float), np.array(fist, float); sg = 1 if q[0] >= n[0] else -1; d_ = shade(hexc(col), .90); a, b = n + [-sg * 6 * s, 2 * s], n + [sg * 2 * s, low * s]; v = q - (a + b) / 2; u = v / (np.hypot(*v) or 1); p = np.array([-u[1], u[0]]); w = 13 * s; q = lerp(1, 1, k) * q
+    e1, e2 = (q - p * w, q + p * w) if ((q - p * w)[1] < (q + p * w)[1]) else (q + p * w, q - p * w); c.new_path(); c.move_to(*a); c.curve_to(*(a + (e1 - a) * .45 + [0, 7 * s]), *(a + (e1 - a) * .8 + [0, 4 * s]), *e1); c.line_to(*(q + u * 10 * s)); c.line_to(*e2); c.curve_to(*(b + (e2 - b) * .7 - [0, 6 * s]), *(b + (e2 - b) * .3 - [0, 10 * s]), *b); c.close_path(); ink_fill(c, d_, OW * s * .85)
+    for i, z in enumerate((.25, .5, .74)): r = a + (b - a) * z; m = q + p * w * (z - .5) * 1.2 * (1 if e2[1] > e1[1] else -1); c.move_to(*(r + (m - r) * .30)); c.curve_to(*(r + (m - r) * .5 + [0, 4 * s]), *(r + (m - r) * .7 + [0, 3 * s]), *(m - u * 6 * s)); c.set_source_rgba(*shade(hexc(col), .5)[:3], .8); c.set_line_width((2.6 - .3 * i) * s); c.set_line_cap(cairo.LINE_CAP_ROUND); c.stroke()
+def grab_collar(neck, sg, s=1.0):
+    """where the two wrists go to hold somebody by both lapels. neck = the neck in the picture, sg = which way the holder faces."""
+    n = np.array(neck, float); return n + np.array([-sg * 66, 72]) * s, n + np.array([-sg * 70, 30]) * s
 def hand_on(c, x, y, ang, s, skin, sleeve=None, d=1, kind='relax'):
     """a hand that comes from behind somebody and rests on them; ang = where the fingers point."""
     u = np.array([math.cos(ang), math.sin(ang)]); w = np.array([x, y]) - u * 20 * s
