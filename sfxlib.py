@@ -85,3 +85,15 @@ def get3(name, take=0, a=0.0, b=5.5, peak=.2, floor=.05):
         for k, n in enumerate(ORDER3): _P3[n] = q[int(k * 5.5 * SR):int((k + 1) * 5.5 * SR)]
     y = _P3[f'{name}_{take}'][int(a * SR):int(b * SR)].copy(); m = np.convolve(np.abs(y), np.ones(960) / 960, 'same'); y *= np.clip(np.convolve((m > floor * m.max()).astype(float), np.ones(2400) / 2400, 'same') * 1.6, 0, 1); k = min(len(y) // 2, int(.02 * SR)); y[:k] *= np.linspace(0, 1, k); y[-k:] *= np.linspace(1, 0, k)
     e = np.sqrt(np.convolve(y ** 2, np.ones(1920) / 1920, 'same')).max() + 1e-9; return .97 * np.tanh(y * peak / e / .97)
+
+# ---- fourth pack: the collapsing floor (sfx/pack4.mp3), 5.5 s for each take
+PACK4 = os.path.join(HERE, 'sfx', 'pack4.mp3'); ORDER4 = [f'{n}_{i}' for n in ('snap', 'collapse', 'drag', 'catch', 'toll', 'watch', 'coin', 'thud') for i in (0, 1)]; _P4 = {}
+def has4(): return os.path.exists(PACK4)
+def get4(name, take=0, a=0.0, b=5.5, peak=.2, floor=.05, fade=.02):
+    """like get3, for the fourth pack; floor=0 keeps a long decay whole."""
+    if not _P4:
+        q = np.frombuffer(subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', PACK4, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
+        for k, n in enumerate(ORDER4): _P4[n] = q[int(k * 5.5 * SR):int((k + 1) * 5.5 * SR)]
+    y = _P4[f'{name}_{take}'][int(a * SR):int(b * SR)].copy(); m = np.convolve(np.abs(y), np.ones(960) / 960, 'same')
+    if floor: y *= np.clip(np.convolve((m > floor * m.max()).astype(float), np.ones(2400) / 2400, 'same') * 1.6, 0, 1)
+    k = min(len(y) // 2, int(.02 * SR)); j = min(len(y) // 2, int(fade * SR)); y[:k] *= np.linspace(0, 1, k); y[-j:] *= np.linspace(1, 0, j); e = np.sqrt(np.convolve(y ** 2, np.ones(1920) / 1920, 'same')).max() + 1e-9; return .97 * np.tanh(y * peak / e / .97)

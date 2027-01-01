@@ -236,6 +236,9 @@ def _crown(c, s, spec):
     """the hair of a hatless head seen from behind: no hairline, only the way it falls from the crown."""
     h = hexc(spec['hair']); c.move_to(-57 * s, -12 * s); c.curve_to(-60 * s, -88 * s, 60 * s, -88 * s, 57 * s, -12 * s); c.line_to(57 * s, 4 * s); c.line_to(-57 * s, 4 * s); c.close_path(); fill(c, h); c.set_line_cap(cairo.LINE_CAP_ROUND)
     for i, x in enumerate((-40, -22, -3, 17, 36)): c.move_to((4 + x * .12) * s, -56 * s); c.curve_to(x * .8 * s, -40 * s, x * 1.12 * s, -8 * s, x * 1.05 * s, (22 + 5 * (i % 2)) * s); c.set_source_rgba(*shade(h, .66)[:3], .75); c.set_line_width(2.4 * s); c.stroke()
+    if spec.get('bun'):                                    # pinned up: a knot low on the crown, with its twist
+        ell(c, 2 * s, -14 * s, 25 * s, 22 * s); ink_fill(c, shade(h, 1.08), 3.4 * s)
+        for r_, a_ in ((15, .4), (8, 2.2)): c.new_path(); c.arc(2 * s, -14 * s, r_ * s, a_, a_ + 4.1); c.set_source_rgba(*shade(h, .62)[:3], .85); c.set_line_width(2.6 * s); c.stroke()
 # ================================================================== a sheet of paper, held the way people hold one
 def _finger(c, a, b, w, s, col):
     for g_, cc in ((2.6, INK), (0, col)): c.move_to(*a); c.line_to(*b); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_width((w + 2 * g_) * s); c.set_source_rgba(*cc[:3], 1); c.stroke()

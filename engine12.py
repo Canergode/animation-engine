@@ -635,14 +635,15 @@ def bodies(c, ps, t, cam=None, blur=True, rim=None, shadow=None, shutter=.34, fp
 class ActionCam:
     """a hand-held operator: follows late, leans into the move, and is hit by the blows. keys = (t, zoom, x, y, tilt, f); a key with f=None is a cut."""
     def __init__(self, keys, hits=(), hand=1.0, dur=20, track=None):
-        self.L = []; S = None; ks = sorted(keys, key=lambda k: k[0]); self.cuts = [k[0] for k in ks if k[5] is None]
+        self.L = []; S = last = None; ks = sorted(keys, key=lambda k: k[0]); self.cuts = [k[0] for k in ks if k[5] is None]
         for i in range(int(dur * HZ) + 2):
             t = i / HZ; k = ks[0]
             for q in ks:
                 if q[0] <= t: k = q
             g = np.array([k[1], k[2] + (track(t) if track else 0), k[3], k[4]], float)
-            if S is None or (k[5] is None and abs(t - k[0]) < .51 / HZ): S = Spring(g)
+            if S is None or (k[5] is None and k is not last): S = Spring(g)
             else: S.step(g, k[5] or 1.2, .85)
+            last = k
             z, x, y, r = S.y; sx = hand * (2.6 * math.sin(t * 2.1) + 1.7 * math.sin(t * 3.7 + 1)); sy = hand * (2.0 * math.sin(t * 2.6 + 2) + 1.4 * math.sin(t * 4.3)); sr = hand * .0022 * math.sin(t * 1.9 + .5); zz = 0
             for h, a in hits:
                 if t >= h: e = math.exp(-(t - h) * 8.5) * a; sx += 17 * e * math.sin((t - h) * 74); sy += 13 * e * math.sin((t - h) * 61 + 1.2); sr += .012 * e * math.sin((t - h) * 52); zz += .035 * e

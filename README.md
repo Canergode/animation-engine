@@ -115,6 +115,7 @@ The engine grew version by version while the series was being made. Each module 
 | `engine12.py` | simulated bodies for action, motion blur, action camera, slow motion |
 | `engine13.py` | the simulated body in conversations, any camera angle, thinking faces, props, weather, stairs, cars |
 | `engine14.py` | mouth shapes aligned to the recorded speech, mixable feelings (lying, fear, tears), touch, walking towards the lens, extras, insert shots |
+| `engine15.py` | floors that break up, a wall and roof beam that come down in dust, hanging and being pulled up, ropes, a faceless silhouette, a bombed courtroom, the inside of a car, macro shots |
 | `qa14.py` | automatic checks of a finished scene: overlapping faces, heads cut off by the frame, jumps, things that pop up |
 | `sfxlib.py` | layered sound effects for shots, punches, falls and breaking wood; can also use your own recorded packs (`sfx/`, not included) |
 | `fight8.py` | the earlier, pose-based fight system |
@@ -126,7 +127,7 @@ The engine grew version by version while the series was being made. Each module 
 python -m unittest discover -s tests -v
 ```
 
-49 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
+56 tests check, among other things, that joints never jump between frames, planted feet do not slide, a grip stays on the coat and the fast compositing matches the original.
 
 ## Credits
 
